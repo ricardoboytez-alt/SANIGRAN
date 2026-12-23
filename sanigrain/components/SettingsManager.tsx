@@ -11,7 +11,20 @@ interface Settings {
   signatureName: string | null; signatureTitle: string | null; responsibleTechnical: string | null;
 }
 interface Tariff { id: string; mode: string; scope: string | null; label: string; price: number; minService: number; active: boolean; }
-interface UserRow { id: string; name: string; email: string; role: string; active: boolean; }
+interface UserRow { id: string; name: string; email: string; role: string; active: boolean; phone: string | null; title: string | null; zone: string | null; certification: string | null; }
+
+// Campos comerciales del vendedor que se imprimen en cotizaciones, PDF y expediente.
+// El admin puede configurarlos aquí; el sistema nunca los inventa.
+const SELLER_FIELDS: Array<[keyof UserRow, string]> = [
+  ['title', 'Cargo'],
+  ['phone', 'Teléfono directo / WhatsApp'],
+  ['zone', 'Zona / territorio'],
+  ['certification', 'Credencial o cédula'],
+];
+
+function missingSellerFields(u: UserRow): string[] {
+  return SELLER_FIELDS.filter(([k]) => !String(u[k] ?? '').trim()).map(([, label]) => label);
+}
 
 const MODES = ['TONELADA', 'M3', 'SILO', 'BODEGA', 'LOTE', 'INSPECCION', 'MONITOREO', 'VISITA', 'KM'];
 
@@ -141,7 +154,7 @@ export function SettingsManager({ initialSettings }: { initialSettings: Settings
       )}
 
       <div className="flex gap-1.5 mb-4">
-        {([['empresa', 'Empresa y PDF'], ['tarifas', 'Motor de precios'], ['usuarios', 'Usuarios y permisos']] as const).map(([k, label]) => (
+        {([['empresa', 'Empresa y PDF'], ['tarifas', 'Motor de precios'], ['usuarios', 'Vendedores y equipo']] as const).map(([k, label]) => (
           <button key={k} onClick={() => setTab(k)}
             className={`rounded-full px-4 py-2 text-sm font-semibold border ${tab === k ? 'bg-cobalt-600 text-white border-cobalt-600' : 'bg-white border-slate-200 text-slate-600 hover:border-cobalt-400'}`}>
             {label}
@@ -204,27 +217,47 @@ export function SettingsManager({ initialSettings }: { initialSettings: Settings
 
       {tab === 'usuarios' && (
         <Card className="p-5">
-          <div className="flex items-center justify-between mb-3">
-            <p className="text-sm text-slate-500">Roles: Administrador · Vendedor · Supervisor técnico · Operaciones. Los permisos se validan en el backend.</p>
-            <Button variant="accent" size="sm" onClick={() => setUserModal({})}><Icon name="plus" className="w-4 h-4" />Nuevo usuario</Button>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <p className="text-sm text-slate-500">
+              Configura las cuentas y el perfil comercial del equipo — el cargo, teléfono, zona y credencial se imprimen en las cotizaciones, PDF y expediente público.
+            </p>
+            <Button variant="accent" size="sm" onClick={() => setUserModal({})}><Icon name="plus" className="w-4 h-4" />Nuevo vendedor / usuario</Button>
           </div>
-          <table className="w-full text-sm">
-            <thead><tr className="bg-cobalt-900 text-white text-left text-xs"><th className="px-3 py-2 rounded-lg">Nombre</th><th className="px-3 py-2">Correo</th><th className="px-3 py-2">Rol</th><th className="px-3 py-2">Estado</th><th className="px-3 py-2"></th></tr></thead>
-            <tbody>
-              {users.map((u) => (
-                <tr key={u.id} className="border-t border-slate-100">
-                  <td className="px-3 py-2 font-semibold text-cobalt-900">{u.name}</td>
-                  <td className="px-3 py-2 text-slate-600">{u.email}</td>
-                  <td className="px-3 py-2"><Badge className="bg-cobalt-50 text-cobalt-800">{ROLE_LABELS[u.role] ?? u.role}</Badge></td>
-                  <td className="px-3 py-2">{u.active ? <Badge className="bg-emerald-100 text-emerald-800">Activo</Badge> : <Badge className="bg-slate-200">Inactivo</Badge>}</td>
-                  <td className="px-3 py-2 text-right">
-                    <button onClick={() => setUserModal({ ...u })} className="text-cobalt-600 mr-2"><Icon name="edit" className="w-4 h-4" /></button>
-                    <button onClick={() => toggleUser(u)} className="text-amber-600">{u.active ? 'Desactivar' : 'Activar'}</button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm min-w-[640px]">
+              <thead><tr className="bg-cobalt-900 text-white text-left text-xs"><th className="px-3 py-2 rounded-lg">Nombre</th><th className="px-3 py-2">Correo</th><th className="px-3 py-2">Rol</th><th className="px-3 py-2">Perfil comercial</th><th className="px-3 py-2">Estado</th><th className="px-3 py-2"></th></tr></thead>
+              <tbody>
+                {users.map((u) => {
+                  const missing = missingSellerFields(u);
+                  return (
+                    <tr key={u.id} className="border-t border-slate-100">
+                      <td className="px-3 py-2.5">
+                        <p className="font-semibold text-cobalt-900">{u.name}</p>
+                        {u.zone && <p className="text-[11px] text-slate-400">{u.zone}</p>}
+                      </td>
+                      <td className="px-3 py-2.5 text-slate-600">{u.email}</td>
+                      <td className="px-3 py-2.5"><Badge className="bg-cobalt-50 text-cobalt-800">{ROLE_LABELS[u.role] ?? u.role}</Badge></td>
+                      <td className="px-3 py-2.5">
+                        {missing.length === 0 ? (
+                          <Badge className="bg-emerald-100 text-emerald-800">Completo</Badge>
+                        ) : (
+                          <span className="inline-flex flex-wrap gap-1 items-center">
+                            <Badge className="bg-amber-100 text-amber-800">Incompleto · {missing.length}</Badge>
+                            {missing.slice(0, 2).map((m) => <span key={m} className="text-[10px] text-slate-400">{m}</span>)}
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-3 py-2.5">{u.active ? <Badge className="bg-emerald-100 text-emerald-800">Activo</Badge> : <Badge className="bg-slate-200">Inactivo</Badge>}</td>
+                      <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                        <button onClick={() => setUserModal({ ...u })} title="Editar" className="p-2 text-cobalt-600 hover:bg-cobalt-50 rounded"><Icon name="edit" className="w-4 h-4" /></button>
+                        <button onClick={() => toggleUser(u)} className="p-2 rounded text-amber-600 hover:bg-amber-50 text-xs font-semibold">{u.active ? 'Desactivar' : 'Activar'}</button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </Card>
       )}
 
@@ -243,14 +276,20 @@ export function SettingsManager({ initialSettings }: { initialSettings: Settings
         )}
       </Modal>
 
-      <Modal open={!!userModal} onClose={() => setUserModal(null)} title={userModal?.id ? 'Editar usuario' : 'Nuevo usuario'}>
+      <Modal open={!!userModal} onClose={() => setUserModal(null)} title={userModal?.id ? 'Configurar vendedor / usuario' : 'Nuevo vendedor / usuario'}>
         {userModal && (
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Nombre"><Input value={String(userModal.name ?? '')} onChange={(e) => setUserModal({ ...userModal, name: e.target.value })} /></Field>
             <Field label="Correo"><Input type="email" value={String(userModal.email ?? '')} onChange={(e) => setUserModal({ ...userModal, email: e.target.value })} /></Field>
             <Field label="Rol"><Select value={String(userModal.role ?? 'VENDEDOR')} onChange={(e) => setUserModal({ ...userModal, role: e.target.value })}>{Object.entries(ROLE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
-            <Field label={userModal.id ? 'Nueva contraseña (opcional)' : 'Contraseña'}><Input type="password" value="" onChange={(e) => setUserModal({ ...userModal, password: e.target.value })} /></Field>
-            <div className="col-span-2 flex justify-end gap-2"><Button variant="outline" onClick={() => setUserModal(null)}>Cancelar</Button><Button variant="primary" onClick={() => saveUser(userModal)}>Guardar</Button></div>
+            <Field label={userModal.id ? 'Nueva contraseña (opcional)' : 'Contraseña'} hint={userModal.id ? 'Déjala vacía para conservar la actual — el vendedor puede cambiarla en Mi perfil' : undefined}><Input type="password" value="" onChange={(e) => setUserModal({ ...userModal, password: e.target.value })} /></Field>
+            <p className="col-span-1 sm:col-span-2 text-[11px] text-slate-400 pt-1">Perfil comercial — se imprime en la propuesta, PDF y expediente. Captura datos reales; el sistema no los inventa.</p>
+            {SELLER_FIELDS.map(([k, label]) => (
+              <Field key={k} label={label}>
+                <Input value={String(userModal[k] ?? '')} onChange={(e) => setUserModal({ ...userModal, [k]: e.target.value })} />
+              </Field>
+            ))}
+            <div className="col-span-1 sm:col-span-2 flex justify-end gap-2"><Button variant="outline" onClick={() => setUserModal(null)}>Cancelar</Button><Button variant="primary" onClick={() => saveUser(userModal)}>Guardar</Button></div>
           </div>
         )}
       </Modal>

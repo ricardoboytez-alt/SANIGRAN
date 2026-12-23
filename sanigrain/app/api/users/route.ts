@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { requireRole, hashPassword, errorResponse, HttpError } from '@/lib/auth';
+import { audit } from '@/lib/security';
 
 function clean(v: unknown): string | null {
   const s = String(v ?? '').trim();
@@ -44,6 +45,11 @@ export async function POST(req: NextRequest) {
     };
     profData(b, createData);
     const user = await db.user.create({ data: createData as never });
+    await audit('CONFIG_CHANGE', {
+      req,
+      description: `Usuario creado: ${user.email} (rol ${user.role})`,
+      detail: `email:${user.email}`,
+    });
     return NextResponse.json({ user: { id: user.id, name: user.name, email: user.email, role: user.role, active: user.active, phone: user.phone, title: user.title, zone: user.zone, certification: user.certification } });
   } catch (e) {
     return errorResponse(e);
@@ -64,6 +70,13 @@ export async function PATCH(req: NextRequest) {
     if (b.password) data.passwordHash = hashPassword(String(b.password));
     profData(b, data);
     const user = await db.user.update({ where: { id }, data: data as never, select: { id: true, name: true, email: true, role: true, active: true, phone: true, title: true, zone: true, certification: true } });
+    // Bitácora de seguridad: cambio de configuración de vendedor/usuario (sin registrar contraseñas)
+    const changed = Object.keys(data).filter((k) => k !== 'passwordHash').join(',');
+    await audit('CONFIG_CHANGE', {
+      req,
+      description: `Usuario ${user.email} actualizado por el administrador${changed ? ` — campos: ${changed}` : ''}${data.passwordHash ? ', password' : ''}`,
+      detail: `email:${user.email}`,
+    });
     return NextResponse.json({ user });
   } catch (e) {
     return errorResponse(e);
