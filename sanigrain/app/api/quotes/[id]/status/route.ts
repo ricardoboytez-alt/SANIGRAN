@@ -4,6 +4,7 @@ import { requireSession, requireRole, errorResponse, HttpError } from '@/lib/aut
 import { STATUS_FLOW } from '@/lib/constants';
 import { logEvent } from '@/lib/expediente';
 import { ensureProgramForQuote } from '@/lib/program-server';
+import { audit } from '@/lib/security';
 
 // Títulos de bitácora del expediente digital por transición (idea #4)
 const STATUS_EVENT: Record<string, string> = {
@@ -77,6 +78,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         console.error('No se pudo generar el programa anual:', err);
       }
     }
+
+    // Bitácora de seguridad del sistema: cambio de estado comercial
+    await audit('QUOTE_STATUS', {
+      req,
+      description: `Cotización ${quote.folio}: ${quote.status} → ${status}`,
+      detail: `folio:${quote.folio}`,
+    });
 
     return NextResponse.json({ ok: true, status, program });
   } catch (e) {

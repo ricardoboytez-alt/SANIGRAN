@@ -3,6 +3,7 @@ import { db } from '@/lib/db';
 import { requireSession, requireRole, errorResponse, HttpError } from '@/lib/auth';
 import { computePricing, type PricingInput } from '@/lib/pricing';
 import { evaluateAssessment } from '@/lib/safety';
+import { audit } from '@/lib/security';
 
 function num(v: unknown, d = 0): number {
   const n = typeof v === 'string' ? parseFloat(v) : (v as number);
@@ -229,14 +230,20 @@ async function upsertAssessment(quoteId: string, merged: Record<string, boolean>
 }
 
 // DELETE /api/quotes/[id]
-export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     await requireRole('ADMIN', 'VENDEDOR');
     const { id } = await params;
-    const q = await db.quote.findUnique({ where: { id }, select: { status: true } });
+    const q = await db.quote.findUnique({ where: { id }, select: { status: true, folio: true } });
     if (!q) throw new HttpError(404, 'Cotización no encontrada');
     if (['ACEPTADA'].includes(q.status)) throw new HttpError(400, 'No se puede eliminar una cotización aceptada; conserva la versión histórica.');
     await db.quote.delete({ where: { id } });
+    // Bitácora de seguridad: eliminación destructiva queda registrada
+    await audit('QUOTE_DELETE', {
+      req,
+      description: `Cotización ${q.folio} eliminada`,
+      detail: `folio:${q.folio}`,
+    });
     return NextResponse.json({ ok: true });
   } catch (e) {
     return errorResponse(e);

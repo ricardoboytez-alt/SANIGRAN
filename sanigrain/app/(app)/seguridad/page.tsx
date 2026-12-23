@@ -1,5 +1,7 @@
 import { SAFETY_REMINDER } from '@/lib/safety';
+import { getSession } from '@/lib/auth';
 import { PageHeader, Card, Icon, Badge } from '@/components/ui';
+import { SecurityAuditLog } from '@/components/SecurityAuditLog';
 
 const BLOQUEOS = [
   'No existe evaluación de riesgos',
@@ -28,7 +30,10 @@ const PROCESOS = [
   { name: 'Proceso E — Cierre y seguimiento', detail: 'Documentación final, evaluación de liberación por personal competente, autorización, incidencias, recomendaciones y próxima inspección.' },
 ];
 
-export default function SeguridadPage() {
+export default async function SeguridadPage() {
+  const session = await getSession();
+  const isAdmin = session?.role === 'ADMIN';
+
   return (
     <div className="sg-fade-up space-y-5 max-w-4xl">
       <PageHeader
@@ -87,6 +92,16 @@ export default function SeguridadPage() {
           Los procedimientos completos de aplicación y liberación se mantienen en documentación operativa controlada, accesible únicamente a personal autorizado.
         </p>
       </Card>
+
+      {isAdmin && (
+        <SecurityAuditLog />
+      )}
+
+      {!isAdmin && session && (
+        <p className="text-[11px] text-slate-400 px-1">
+          La bitácora de seguridad del sistema está disponible únicamente para el rol ADMIN.
+        </p>
+      )}
     </div>
   );
 }

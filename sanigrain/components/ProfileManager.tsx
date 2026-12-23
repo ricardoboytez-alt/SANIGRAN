@@ -28,6 +28,13 @@ export function ProfileManager({ initialProfile }: { initialProfile: SellerProfi
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
+  // Estado del cambio de contraseña (seguridad de la cuenta)
+  const [pwCur, setPwCur] = useState('');
+  const [pwNew, setPwNew] = useState('');
+  const [pwNew2, setPwNew2] = useState('');
+  const [pwSaving, setPwSaving] = useState(false);
+  const [pwMsg, setPwMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
   const set = (k: keyof SellerProfile, v: string) => setForm((f) => ({ ...f, [k]: v }));
   const pending = PROF_FIELDS.filter(([k]) => isPending(form[k] as string | null));
 
@@ -46,6 +53,34 @@ export function ProfileManager({ initialProfile }: { initialProfile: SellerProfi
     } else {
       const d = await res.json().catch(() => ({}));
       setError(d.error ?? 'Error al guardar');
+    }
+  }
+
+  async function changePassword() {
+    if (!pwCur || !pwNew || !pwNew2) {
+      setPwMsg({ ok: false, text: 'Completa los tres campos de contraseña.' });
+      return;
+    }
+    if (pwNew !== pwNew2) {
+      setPwMsg({ ok: false, text: 'La nueva contraseña y su confirmación no coinciden.' });
+      return;
+    }
+    if (pwNew.length < 10 || !/[A-Z]/.test(pwNew) || !/[a-z]/.test(pwNew) || !/[0-9]/.test(pwNew)) {
+      setPwMsg({ ok: false, text: 'Mínimo 10 caracteres, con mayúscula, minúscula y número.' });
+      return;
+    }
+    setPwSaving(true); setPwMsg(null);
+    const res = await fetch('/api/profile/password', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ currentPassword: pwCur, newPassword: pwNew }),
+    });
+    const d = await res.json().catch(() => ({}));
+    setPwSaving(false);
+    if (res.ok) {
+      setPwMsg({ ok: true, text: 'Contraseña actualizada — el cambio quedó registrado en la bitácora de seguridad.' });
+      setPwCur(''); setPwNew(''); setPwNew2('');
+    } else {
+      setPwMsg({ ok: false, text: d.error ?? 'No se pudo actualizar la contraseña' });
     }
   }
 
@@ -138,6 +173,37 @@ export function ProfileManager({ initialProfile }: { initialProfile: SellerProfi
           </ul>
         </Card>
       </div>
+
+      {/* Seguridad de la cuenta — cambio de contraseña con política */}
+      <Card className="p-5 mt-4 max-w-3xl">
+        <h3 className="font-bold text-cobalt-900 mb-1 flex items-center gap-2">
+          <Icon name="shield" className="w-5 h-5 text-cobalt-600" /> Seguridad de la cuenta
+        </h3>
+        <p className="text-[12px] text-slate-500 mb-3">
+          Política del sistema: mínimo 10 caracteres con mayúscula, minúscula y número. El cambio requiere tu contraseña vigente y queda registrado en la bitácora.
+        </p>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <Field label="Contraseña actual *">
+            <Input type="password" value={pwCur} autoComplete="current-password" onChange={(e) => setPwCur(e.target.value)} />
+          </Field>
+          <Field label="Nueva contraseña *">
+            <Input type="password" value={pwNew} autoComplete="new-password" onChange={(e) => setPwNew(e.target.value)} />
+          </Field>
+          <Field label="Confirmar nueva *">
+            <Input type="password" value={pwNew2} autoComplete="new-password" onChange={(e) => setPwNew2(e.target.value)} />
+          </Field>
+        </div>
+        {pwMsg && (
+          <p className={`text-[13px] mt-3 flex items-center gap-1.5 ${pwMsg.ok ? 'text-emerald-700' : 'text-red-600'}`}>
+            <Icon name={pwMsg.ok ? 'check' : 'warn'} className="w-4 h-4 shrink-0" /> {pwMsg.text}
+          </p>
+        )}
+        <div className="flex justify-end mt-4">
+          <Button variant="outline" onClick={changePassword} disabled={pwSaving}>
+            <Icon name="shield" className="w-4 h-4" /> {pwSaving ? 'Actualizando…' : 'Cambiar contraseña'}
+          </Button>
+        </div>
+      </Card>
     </div>
   );
 }

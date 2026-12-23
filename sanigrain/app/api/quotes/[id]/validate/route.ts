@@ -3,6 +3,7 @@ import { db } from '@/lib/db';
 import { requireSession, requireRole, errorResponse, HttpError } from '@/lib/auth';
 import { canValidate } from '@/lib/safety';
 import { logEvent } from '@/lib/expediente';
+import { audit } from '@/lib/security';
 
 // POST /api/quotes/[id]/validate — aprobación técnica del supervisor
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -22,6 +23,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       await db.quoteValidation.create({ data: { quoteId: id, approved: false, userId: s.uid, notes: b.notes ?? 'Rechazo técnico documentado.' } });
       await db.quote.updateMany({ where: { id, status: { in: ['PENDIENTE_VALIDACION'] } }, data: { status: 'ESTIMACION_PRELIMINAR' } });
       await logEvent(id, 'NOTE', 'Observaciones de validación técnica', b.notes || 'La validación técnica no fue aprobada; la propuesta regresa a estimación preliminar para ajustes.', s.name);
+      await audit('QUOTE_VALIDATE', {
+        req,
+        description: `Validación técnica NO aprobada para ${quote.folio}`,
+        detail: `folio:${quote.folio}`,
+      });
       return NextResponse.json({ ok: true, approved: false });
     }
 
@@ -36,6 +42,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     await db.quoteValidation.create({ data: { quoteId: id, approved: true, userId: s.uid, notes: b.notes ?? 'Validación técnica aprobada.' } });
     await db.quote.updateMany({ where: { id, status: { in: ['PENDIENTE_VALIDACION', 'ESTIMACION_PRELIMINAR', 'BORRADOR', 'PENDIENTE_INSPECCION'] } }, data: { status: 'VALIDADA' } });
     await logEvent(id, 'STATUS', 'Propuesta validada por el supervisor técnico', b.notes ?? undefined, s.name);
+    await audit('QUOTE_VALIDATE', {
+      req,
+      description: `Validación técnica aprobada para ${quote.folio}`,
+      detail: `folio:${quote.folio}`,
+    });
 
     return NextResponse.json({ ok: true, approved: true });
   } catch (e) {

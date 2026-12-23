@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { verifyPassword, signSession, SESSION_COOKIE, errorResponse } from '@/lib/auth';
+import { audit } from '@/lib/security';
 import { rateLimit, clientIp, LOGIN_EMAIL_LIMIT, LOGIN_IP_LIMIT } from '@/lib/ratelimit';
 
 // Límite de intentos fallidos respaldado en la base de datos (compartido entre
@@ -84,6 +85,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Credenciales inválidas' }, { status: 401 });
     }
     const token = signSession({ uid: user.id, name: user.name, role: user.role });
+    await audit('LOGIN_OK', {
+      req,
+      description: `Acceso concedido a ${user.email}`,
+      detail: `rol:${user.role}`,
+      actor: { uid: user.id, name: user.name, role: user.role },
+    });
     const res = NextResponse.json({ ok: true, user: { id: user.id, name: user.name, role: user.role } });
     res.cookies.set(SESSION_COOKIE, token, {
       httpOnly: true,

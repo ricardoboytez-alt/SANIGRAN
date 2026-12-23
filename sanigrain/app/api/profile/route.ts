@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { getSession, requireRole, errorResponse, HttpError } from '@/lib/auth';
+import { audit } from '@/lib/security';
 
 const PROF_FIELDS = ['phone', 'title', 'zone', 'certification'] as const;
 type ProfField = (typeof PROF_FIELDS)[number];
@@ -41,6 +42,12 @@ export async function PATCH(req: NextRequest) {
       where: { id: s.uid },
       data: data as never,
       select: { id: true, name: true, email: true, role: true, phone: true, title: true, zone: true, certification: true },
+    });
+    // Bitácora de seguridad: actualización de datos de perfil (sin registrar los valores)
+    await audit('PROFILE_UPDATE', {
+      req,
+      description: `Perfil actualizado de ${user.email}`,
+      detail: `campos:${Object.keys(data).join(',')}`,
     });
     return NextResponse.json({ profile: user });
   } catch (e) {
