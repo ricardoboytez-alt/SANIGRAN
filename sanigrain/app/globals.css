@@ -61,6 +61,15 @@ html, body {
   .overflow-x-auto {
     -webkit-overflow-scrolling: touch;
   }
+  /* Targets táctiles >= 44px (Apple HIG / WCAG 2.5.5) en móvil */
+  .sg-input { min-height: 44px; }
+  button[class~="py-1"], button[class~="py-1.5"], button[class~="py-2"],
+  select[class~="py-1.5"] { min-height: 44px; }
+  button[class~="p-1.5"] { min-height: 44px; min-width: 44px; }
+  /* Scroll horizontal con snap y sin scrollbar visible (stepper, chips) */
+  .sg-scroll-x { scrollbar-width: none; -ms-overflow-style: none; scroll-snap-type: x proximity; }
+  .sg-scroll-x::-webkit-scrollbar { display: none; }
+  .sg-scroll-x > * { scroll-snap-align: start; }
 }
 
 /* Inputs consistentes */

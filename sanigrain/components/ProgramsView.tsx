@@ -42,7 +42,7 @@ export function ProgramsView() {
       <PageHeader
         title="Programas anuales de conservación"
         subtitle="Contratos marco derivados de cotizaciones aceptadas — re-aplicación planificada cada 60–90 días con precio bloqueado"
-        actions={<Link href="/cotizador"><Badge className="bg-cobalt-100 text-cobalt-800">Origen: cotizaciones aceptadas</Badge></Link>}
+        actions={<Link href="/cotizador" className="inline-flex items-center min-h-[44px]"><Badge className="bg-cobalt-100 text-cobalt-800">Origen: cotizaciones aceptadas</Badge></Link>}
       />
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">

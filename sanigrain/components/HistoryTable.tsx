@@ -89,7 +89,7 @@ export function HistoryTable({ canWrite }: { canWrite?: boolean }) {
           <Icon name="search" className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
           <Input placeholder="Buscar folio, cliente o razón social…" value={q} onChange={(e) => setQ(e.target.value)} className="pl-9" />
         </div>
-        <Select value={status} onChange={(e) => setStatus(e.target.value)} className="max-w-[240px]">
+        <Select value={status} onChange={(e) => setStatus(e.target.value)} className="w-full md:max-w-[240px]">
           <option value="">Todos los estados</option>
           {Object.entries(STATUS_META).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
         </Select>
@@ -185,7 +185,7 @@ export function HistoryTable({ canWrite }: { canWrite?: boolean }) {
           <Card key={r.id} className="p-3.5">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <Link href={`/historial/${r.id}`} className="font-bold text-cobalt-700 text-base hover:underline">{r.folio}</Link>
+                <Link href={`/historial/${r.id}`} className="inline-flex items-center min-h-[44px] font-bold text-cobalt-700 text-base hover:underline">{r.folio}</Link>
                 <p className="text-[10px] text-slate-400">{r.user.name} · {fmtDate(r.createdAt)}</p>
               </div>
               <Badge className={`shrink-0 ${STATUS_META[r.status]?.cls ?? 'bg-slate-200'}`}>{STATUS_META[r.status]?.label ?? r.status}</Badge>
@@ -203,11 +203,11 @@ export function HistoryTable({ canWrite }: { canWrite?: boolean }) {
               <span className="font-bold text-cobalt-800 tabular-nums shrink-0">{MONEY(r.total)}</span>
             </div>
             <div className="mt-2.5 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-1.5 flex-wrap">
-              <div className="flex items-center gap-1 flex-wrap">
-                <Link href={`/cotizador/${r.id}`} title="Editar"><Button variant="ghost" size="sm" className="px-2"><Icon name="edit" className="w-4 h-4" /></Button></Link>
-                <Link href={`/historial/${r.id}`} title="Ver detalle"><Button variant="ghost" size="sm" className="px-2"><Icon name="eye" className="w-4 h-4" /></Button></Link>
-                <button onClick={() => duplicate(r)} title="Duplicar" className="p-1.5 rounded text-cobalt-600 hover:bg-cobalt-50"><Icon name="dup" className="w-4 h-4" /></button>
-                <button onClick={() => remove(r)} title="Eliminar" className="p-1.5 rounded text-red-500 hover:bg-red-50"><Icon name="trash" className="w-4 h-4" /></button>
+              <div className="flex items-center gap-0.5 flex-wrap">
+                <Link href={`/cotizador/${r.id}`} title="Editar"><Button variant="ghost" size="sm" className="h-11 w-11 p-0"><Icon name="edit" className="w-4 h-4" /></Button></Link>
+                <Link href={`/historial/${r.id}`} title="Ver detalle"><Button variant="ghost" size="sm" className="h-11 w-11 p-0"><Icon name="eye" className="w-4 h-4" /></Button></Link>
+                <button onClick={() => duplicate(r)} title="Duplicar" className="h-11 w-11 flex items-center justify-center rounded text-cobalt-600 hover:bg-cobalt-50"><Icon name="dup" className="w-4 h-4" /></button>
+                <button onClick={() => remove(r)} title="Eliminar" className="h-11 w-11 flex items-center justify-center rounded text-red-500 hover:bg-red-50"><Icon name="trash" className="w-4 h-4" /></button>
               </div>
               {canWrite && (STATUS_FLOW[r.status]?.length ?? 0) > 0 && (
                 <select
@@ -217,7 +217,7 @@ export function HistoryTable({ canWrite }: { canWrite?: boolean }) {
                     if (s) changeStatus(r, s);
                   }}
                   value=""
-                  className="text-xs border border-slate-300 rounded px-2 py-1.5 text-cobalt-700 bg-white"
+                  className="text-xs border border-slate-300 rounded px-2.5 py-2 min-h-[44px] text-cobalt-700 bg-white"
                   title="Cambiar estado"
                 >
                   <option value="">Estado →</option>

@@ -53,7 +53,7 @@ export function Shell({ user, children }: { user: { name: string; role: string }
             key={n.href}
             href={n.href}
             onClick={() => setOpen(false)}
-            className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
+            className={`flex items-center gap-3 rounded-lg px-3 py-2.5 min-h-[44px] text-sm font-medium transition-colors ${
               isActive(n.href) ? 'bg-cobalt-600 text-white shadow' : 'text-cobalt-100 hover:bg-cobalt-800'
             }`}
           >
@@ -99,7 +99,7 @@ export function Shell({ user, children }: { user: { name: string; role: string }
       <div className="flex-1 lg:ml-64 flex flex-col min-w-0">
         {/* Header */}
         <header className="lg:hidden sticky top-0 z-20 bg-cobalt-900 text-white h-14 flex items-center justify-between px-4">
-          <button onClick={() => setOpen(true)} aria-label="Abrir menú">
+          <button onClick={() => setOpen(true)} aria-label="Abrir menú" className="p-2.5 -m-2.5">
             <Icon name="menu" className="w-6 h-6" />
           </button>
           <div className="flex items-center gap-2">

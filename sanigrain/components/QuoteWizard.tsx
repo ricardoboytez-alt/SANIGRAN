@@ -371,20 +371,23 @@ export function QuoteWizard({ quoteId, canEditCosts }: { quoteId?: string; canEd
 
       {error && <p className="mb-3 text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</p>}
 
-      {/* Barra de pasos */}
-      <div className="flex gap-1.5 overflow-x-auto pb-3 mb-4">
-        {STEPS.map((s) => (
-          <button
-            key={s.n}
-            onClick={() => setStep(s.n)}
-            className={`shrink-0 flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold border transition-colors ${
-              step === s.n ? 'bg-cobalt-600 text-white border-cobalt-600 shadow' : step > s.n ? 'bg-cobalt-50 text-cobalt-700 border-cobalt-200' : 'bg-white text-slate-500 border-slate-200 hover:border-cobalt-300'
-            }`}
-          >
-            <Icon name={s.icon} className="w-3.5 h-3.5" />
-            {s.n}. {s.title}
-          </button>
-        ))}
+      {/* Barra de pasos — scroll horizontal con degradado en móvil */}
+      <div className="relative mb-4">
+        <div className="flex gap-1.5 overflow-x-auto sg-scroll-x pb-3">
+          {STEPS.map((s) => (
+            <button
+              key={s.n}
+              onClick={() => setStep(s.n)}
+              className={`shrink-0 flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold border transition-colors ${
+                step === s.n ? 'bg-cobalt-600 text-white border-cobalt-600 shadow' : step > s.n ? 'bg-cobalt-50 text-cobalt-700 border-cobalt-200' : 'bg-white text-slate-500 border-slate-200 hover:border-cobalt-300'
+              }`}
+            >
+              <Icon name={s.icon} className="w-3.5 h-3.5" />
+              {s.n}. {s.title}
+            </button>
+          ))}
+        </div>
+        <div className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-[var(--color-snow)] to-transparent md:hidden" />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-5 items-start">

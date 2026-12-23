@@ -446,7 +446,7 @@ export function QuoteDetail({ quoteId, canWrite }: { quoteId: string; canWrite: 
               {quote.user.certification && <p>Credencial: {quote.user.certification}</p>}
               {!quote.user.title && !quote.user.phone && !quote.user.certification && (
                 <p className="text-[12px] text-amber-800 border border-amber-200 bg-amber-50 rounded-md px-2 py-1.5 mt-1">
-                  Perfil incompleto — captura tus datos reales en <Link href="/perfil" className="underline font-semibold">Mi perfil</Link> para imprimirlos en la propuesta.
+                  Perfil incompleto — captura tus datos reales en <Link href="/perfil" className="inline-flex items-center min-h-[44px] underline font-semibold">Mi perfil</Link> para imprimirlos en la propuesta.
                 </p>
               )}
             </div>
