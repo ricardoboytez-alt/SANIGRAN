@@ -1,0 +1,452 @@
+// SANIGRAIN MX — Cotizador de fumigación de granos almacenados y madera
+// Esquema de datos (SQLite)
+
+generator client {
+  provider = "prisma-client"
+  output   = "../app/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         String // ADMIN | VENDEDOR | SUPERVISOR | OPERACIONES
+  active       Boolean  @default(true)
+  // Perfil profesional del vendedor/ejecutivo — datos reales que el usuario captura:
+  // aparecen en cotizaciones, PDF, expediente público y seguimiento comercial.
+  phone        String?  // teléfono directo / WhatsApp
+  title        String?  // cargo (p. ej. Ejecutivo comercial)
+  zone         String?  // territorio o zona asignada
+  certification String? // credencial o cédula técnica
+  createdAt    DateTime @default(now())
+  quotes       Quote[]  @relation("SellerQuotes")
+  validations  QuoteValidation[] @relation("Validator")
+  assessments  TechnicalAssessment[] @relation("Assessor")
+  handledPreRequests PreRequest[] @relation("PreRequestHandler")
+  programs     AnnualProgram[] @relation("SellerPrograms")
+}
+
+model Client {
+  id          String   @id @default(cuid())
+  name        String
+  razonSocial String?
+  rfc         String?
+  phone       String?
+  email       String?
+  contact     String?
+  address     String?
+  city        String?
+  state       String?
+  zip         String?
+  createdAt   DateTime @default(now())
+  quotes      Quote[]
+  programs    AnnualProgram[] @relation("Programs")
+}
+
+// Catálogo de productos: granos, semillas, oleaginosas y madera
+model Product {
+  id          String  @id @default(cuid())
+  name        String
+  category    String // GRANO | SEMILLA | OLEAGINOSA | MADERA | OTRO
+  variety     String?
+  densityKgM3 Float? // densidad aparente configurable (kg/m3)
+  notes       String?
+  active      Boolean @default(true)
+}
+
+model Pest {
+  id             String  @id @default(cuid())
+  commonName     String
+  scientificName String?
+  category       String  @default("GRANO") // GRANO | MADERA | GENERAL
+  primary        Boolean @default(false) // infestación primaria
+  description    String?
+  active         Boolean @default(true)
+}
+
+// Catálogo documental de productos fumigantes
+model FumigantProduct {
+  id               String  @id @default(cuid())
+  commercialName   String
+  manufacturer     String?
+  activeIngredient String?
+  formulation      String?
+  presentation     String?
+  registration     String? // registro/autorización — por validar con COFEPRIS
+  authorizedUses   String?
+  authorizedGrains String?
+  targetPests      String?
+  labelDoc         String?
+  safetySheet      String?
+  hazardClass      String?
+  restrictions     String?
+  expiry           String?
+  lotCode          String?
+  docStatus        String  @default("PENDIENTE") // VERIFICADO | PENDIENTE
+  category         String  @default("GRANO") // GRANO | MADERA | GENERAL
+  notes            String?
+  active           Boolean @default(true)
+}
+
+// Motor de precios — tarifas configurables
+model Tariff {
+  id        String   @id @default(cuid())
+  mode      String // TONELADA | M3 | SILO | BODEGA | LOTE | INSPECCION | MONITOREO | VISITA | KM
+  scope     String? // filtro opcional: GRANO | MADERA | tipo de instalación
+  label     String
+  price     Float
+  minService Float  @default(0)
+  active    Boolean  @default(true)
+  updatedAt DateTime @updatedAt
+}
+
+model Quote {
+  id        String   @id @default(cuid())
+  folio     String   @unique
+  status    String   @default("BORRADOR")
+  // BORRADOR | ESTIMACION_PRELIMINAR | PENDIENTE_INSPECCION | PENDIENTE_VALIDACION
+  // VALIDADA | ENVIADA | EN_SEGUIMIENTO | ACEPTADA | RECHAZADA | VENCIDA
+
+  clientId String
+  client   Client @relation(fields: [clientId], references: [id])
+  userId   String
+  user     User   @relation("SellerQuotes", fields: [userId], references: [id])
+
+  productCategory String @default("GRANO") // GRANO | MADERA | MIXTO | OTRO
+  quoteUnit       String @default("TONELADA") // TONELADA | KG | M3 | SILO | BODEGA | LOTE
+  serviceType     String?
+  frequency       String?
+
+  // Condiciones del almacenamiento (PASO 6)
+  aGranel             Boolean?
+  encostalado         Boolean?
+  occupied            Boolean?
+  personnelPresent    Boolean?
+  otherProducts       Boolean?
+  connectedFacilities Boolean?
+  hermeticity         String? // EVALUADA_DOCUMENTADA | EVALUADA_OBSERVACIONES | NO_EVALUADA | NO_APTA | PENDIENTE_INSPECCION
+  ventilation         Boolean?
+  openings            Boolean?
+  structuralDamage    Boolean?
+  hasPlans            Boolean?
+  safeAccess          Boolean?
+  riskAssessment      Boolean?
+
+  // Instalación (PASO 4)
+  facilityType  String?
+  facilityCount Int     @default(1)
+  capacityTons  Float?
+  occupancyTons Float?
+  heightM       Float?
+  surfaceM2     Float?
+  dimensions    String? // JSON { largo, ancho, alto, radio, h }
+  volumeM3      Float?
+
+  // Cantidades (PASO 3)
+  tons Float @default(0)
+  kg   Float @default(0)
+  m3   Float @default(0)
+
+  // Medición asistida por cámara (Alternativa 1)
+  measurementMethod    String @default("MANUAL") // MANUAL | ASISTIDA
+  measurementConfidence Int?   // banda de confianza ±% (6 | 10 | 12)
+
+  // Escenarios comparativos (Alternativa 3)
+  scenarioApplied String? // A | B | C — escenario aplicado a la propuesta
+  scenarios       String? // JSON snapshot comparativo para el PDF
+
+  // Propuesta económica (PASO 7-8)
+  lines          QuoteLine[]
+  subtotal       Float   @default(0)
+  discount       Float   @default(0)
+  discountReason String?
+  ivaRate        Float   @default(16)
+  ivaAmount      Float   @default(0)
+  total          Float   @default(0)
+
+  // Rentabilidad (solo ADMIN/SUPERVISOR)
+  costOperative Float @default(0)
+  costStaff     Float @default(0)
+  costMaterials Float @default(0)
+  costLogistics Float @default(0)
+
+  observations    String?
+  technicalNotes  String?
+  ambientNotes    String?
+  distanceKm      Float?
+  validUntil      DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  lots        QuoteLot[]
+  pests       QuotePest[]
+  assessment  TechnicalAssessment?
+  followUps   FollowUp[]
+  chatMessages ChatMessage[]
+  validations QuoteValidation[]
+  preRequests PreRequest[] @relation("PreRequestQuote")
+
+  // Expediente digital QR (idea #4)
+  publicToken String?  @unique // token aleatorio para el enlace público del expediente
+  tokenAt     DateTime?
+  expediente  ExpedienteEvent[]
+
+  // Programa anual de conservación (idea #5)
+  originProgram AnnualProgram?  @relation("OriginProgram") // programa derivado cuando esta cotización fue aceptada
+  cycleDraft    ProgramCycle?   @relation("CycleDraftQuote") // ciclo del programa para el que esta cotización es borrador
+}
+
+// Contrato marco anual (idea #5) — se genera al ACEPTAR una cotización.
+// Convierte la venta one-shot en renovación planificada: ciclos de re-aplicación
+// cada 60–90 días según producto y plaga, con precio bloqueado.
+model AnnualProgram {
+  id        String   @id @default(cuid())
+  code      String   @unique // PA-2026-0001
+  quoteId   String   @unique // cotización origen (la aceptada)
+  quote     Quote    @relation("OriginProgram", fields: [quoteId], references: [id])
+  clientId  String
+  client    Client   @relation("Programs", fields: [clientId], references: [id])
+  userId    String // vendedor responsable de las renovaciones
+  user      User     @relation("SellerPrograms", fields: [userId], references: [id])
+
+  status    String   @default("ACTIVO") // ACTIVO | PAUSADO | FINALIZADO
+  startDate DateTime // fecha de aceptación (aplicación inicial del ciclo 0)
+  endDate   DateTime // startDate + 365 días
+  cycleDays Int // intervalo de re-aplicación: 60 | 75 | 90 según producto y plaga
+  cycleRule String? // racional congelado de la regla aplicada (auditable)
+  totalCycles Int // ciclos previstos en 365 días
+
+  // Precio bloqueado por ciclo (contrato marco)
+  lockedSubtotal Float @default(0) // sin IVA
+  lockedTotal    Float @default(0) // con IVA
+
+  // Contexto técnico congelado al aceptar (línea base de renovación)
+  productLabel  String?
+  pestLabel     String?
+  facilityLabel String?
+  tons          Float @default(0)
+  volumeM3      Float @default(0)
+
+  cyclesList ProgramCycle[]
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+// Ciclo de re-aplicación dentro del programa anual. El estado PENDIENTE/COTIZADO/APLICADO
+// se persiste; VENCIDO y EN_VENTANA se derivan a la lectura (días hasta la fecha objetivo).
+model ProgramCycle {
+  id         String  @id @default(cuid())
+  programId  String
+  program    AnnualProgram @relation(fields: [programId], references: [id], onDelete: Cascade)
+  seq        Int // 1..N — ciclo de re-aplicación
+  dueDate    DateTime // fecha objetivo de re-aplicación (vencimiento de la protección residual)
+  status     String  @default("PENDIENTE") // PENDIENTE | COTIZADO | APLICADO
+  draftQuoteId String? @unique
+  draftQuote Quote?  @relation("CycleDraftQuote", fields: [draftQuoteId], references: [id])
+  appliedAt  DateTime?
+  notes      String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+// Bitácora del expediente digital — timeline visible para el cliente vía enlace/QR.
+// Solo eventos de enrutamiento y avance comercial; NUNCA dosis ni protocolos operativos.
+model ExpedienteEvent {
+  id        String   @id @default(cuid())
+  quoteId   String
+  quote     Quote    @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  type      String   @default("STATUS") // CREATED | STATUS | DOC | NOTE | SERVICE
+  title     String
+  detail    String?
+  by        String?
+  createdAt DateTime @default(now())
+}
+
+// Pre-solicitud de servicio generada por el triage visual del bot (idea #2)
+// El bot clasifica a nivel de grupo y urgencia; NUNCA identifica especie con certeza
+// ni propone dosis: la confirmación corresponde a la inspección técnica.
+model PreRequest {
+  id          String   @id @default(cuid())
+  code        String   @unique // PS-2026-0001
+  source      String   @default("BOT") // BOT | MANUAL
+
+  // Triage visual preliminar
+  pestGroup   String   // COLEOPTERA | LEPIDOPTERA | HONGOS | ACAROS | ROEDOR | SIN_EVIDENCIA | INDETERMINADO
+  pestLabel   String   // etiqueta humana: "Probable Coleoptera (gorgojo) en maíz a granel"
+  urgency     String   @default("MEDIA") // ALTA | MEDIA | BAJA
+  confidence  String   @default("MEDIA") // confianza del propio triage: ALTA | MEDIA | BAJA
+  context     String?  // escenario aparente: producto, presentación, condición
+  summary     String?  // resumen del bot orientado a enrutamiento (sin dosis ni protocolos)
+  photo       String?  // dataURL JPEG comprimida (máx 900 px)
+  hasPhoto    Boolean  @default(false) // derivado al crear; evita leer la foto en listados
+  notes       String?  // nota adicional capturada al crear la pre-solicitud
+
+  // Ubicación de la bodega
+  location    String?
+  lat         Float?
+  lng         Float?
+
+  // Contacto
+  contactName  String?
+  contactPhone String?
+
+  status      String   @default("NUEVA") // NUEVA | CONTACTADA | CONVERTIDA | DESCARTADA
+  // (idea #5: los programas anuales se generan desde Quote ACEPTADA, no desde PreRequest)
+  discardReason String?
+  handledById String?
+  handledBy   User?    @relation("PreRequestHandler", fields: [handledById], references: [id])
+  quoteId     String?
+  quote       Quote?   @relation("PreRequestQuote", fields: [quoteId], references: [id])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model QuoteLine {
+  id        String @id @default(cuid())
+  quoteId   String
+  quote     Quote  @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  concept   String
+  kind      String @default("BASE") // BASE | EVALUACION | ADICIONAL | TRANSPORTE
+  quantity  Float  @default(1)
+  unit      String
+  unitPrice Float  @default(0)
+  amount    Float  @default(0)
+  order     Int    @default(0)
+}
+
+model QuoteLot {
+  id          String @id @default(cuid())
+  quoteId     String
+  quote       Quote  @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  productId   String?
+  productName String
+  variety     String?
+  category    String?
+  presentation String?
+  lotCode     String?
+  storedAt    String?
+  tons        Float  @default(0)
+  kg          Float  @default(0)
+  m3          Float  @default(0)
+  condition   String?
+}
+
+model QuotePest {
+  id             String @id @default(cuid())
+  quoteId        String
+  quote          Quote  @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  pestId         String?
+  commonName     String
+  scientificName String?
+  idLevel        String @default("PROBABLE") // CONFIRMADA | PROBABLE | SOSPECHA | SIN_IDENTIFICAR
+  evidence       String?
+  distribution   String?
+  affectedLot    String?
+  detectionDate  String?
+  notes          String?
+}
+
+// GRAIN TECHNICAL ASSESSMENT
+model TechnicalAssessment {
+  id           String   @id @default(cuid())
+  quoteId      String   @unique
+  quote        Quote    @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  status       String   @default("PENDIENTE_INSPECCION")
+  // COMPLETA | PENDIENTE_INSPECCION | REQUIERE_ESPECIALIZADA | NO_APTA | NO_AUTORIZADA
+  checklist    String   @default("{}") // JSON de booleans
+  missing      String   @default("[]") // JSON string[]
+  riskNotes    String?
+  ambientNotes String?
+  validatedById String?
+  validatedBy  User?    @relation("Assessor", fields: [validatedById], references: [id])
+  validatedAt  DateTime?
+  updatedAt    DateTime @updatedAt
+}
+
+model QuoteValidation {
+  id        String   @id @default(cuid())
+  quoteId   String
+  quote     Quote    @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  approved  Boolean
+  userId    String
+  user      User     @relation("Validator", fields: [userId], references: [id])
+  notes     String?
+  createdAt DateTime @default(now())
+}
+
+model FollowUp {
+  id               String   @id @default(cuid())
+  quoteId          String
+  quote            Quote    @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  date             DateTime @default(now())
+  nextCall         String?
+  responsible      String?
+  notes            String?
+  rejectionReason  String?
+  closeProbability Int?
+  potentialAmount  Float?
+  negotiationState String?
+}
+
+// MEXICO GRAIN REGULATORY CENTER
+model RegulatoryDoc {
+  id               String  @id @default(cuid())
+  code             String
+  name             String
+  institution      String
+  publishedAt      String?
+  lastReview       String?
+  status           String  @default("PENDIENTE_REVISION") // VIGENTE_VERIFICADA | PENDIENTE_REVISION | MODIFICADA | SUSTITUIDA | NO_APLICABLE
+  scope            String?
+  obligations      String?
+  relevantSections String?
+  sourceUrl        String?
+  notes            String?
+  category         String  @default("GRANO") // GRANO | MADERA | GENERAL
+  order            Int     @default(0)
+}
+
+model CompanySettings {
+  id                   String @id @default("1")
+  nombreComercial      String
+  razonSocial          String?
+  rfc                  String?
+  domicilio            String?
+  phone                String?
+  email                String?
+  web                  String?
+  bankData             String?
+  validityDays         Int    @default(15)
+  ivaRate              Float  @default(16)
+  terms                String?
+  pdfIntro             String?
+  signatureName        String?
+  signatureTitle       String?
+  responsibleTechnical String?
+}
+
+model ChatMessage {
+  id        String   @id @default(cuid())
+  quoteId   String?
+  quote     Quote?   @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  userId    String?
+  role      String // USER | BOT
+  content   String
+  createdAt DateTime @default(now())
+}
+
+model DebugLog {
+  id          String   @id @default(cuid())
+  module      String
+  type        String
+  severity    String   @default("INFO") // INFO | WARNING | ERROR | CRITICAL
+  description String
+  result      String?
+  context     String?
+  createdAt   DateTime @default(now())
+}

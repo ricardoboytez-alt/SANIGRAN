@@ -1,0 +1,93 @@
+@import "tailwindcss";
+
+/* SANIGRAIN MX — Identidad UI/UX
+   Cobalt Blue 60% · Snow White 30% · Acid Lime 10% */
+
+@theme {
+  /* Escala cobalt blue (color dominante) */
+  --color-cobalt-950: #041c42;
+  --color-cobalt-900: #062654;
+  --color-cobalt-800: #08336f;
+  --color-cobalt-700: #0a3f8a;
+  --color-cobalt-600: #0047ab;
+  --color-cobalt-500: #1d5fc2;
+  --color-cobalt-400: #3d7ad4;
+  --color-cobalt-300: #7aa5e3;
+  --color-cobalt-200: #b3cdf2;
+  --color-cobalt-100: #dbe7fb;
+  --color-cobalt-50: #eef4fd;
+
+  /* Acid lime (acentos y acciones) */
+  --color-acid-500: #a8d400;
+  --color-acid-400: #c3f000;
+  --color-acid-300: #d7f94f;
+
+  /* Snow white (superficies) */
+  --color-snow: #f7fafd;
+
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+html, body {
+  background: var(--color-snow);
+  color: #0f172a;
+  font-family: var(--font-sans);
+}
+
+/* Scrollbar discreta */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: #b3cdf2; border-radius: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+
+/* Animaciones sutiles */
+@keyframes sgFadeUp {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.sg-fade-up { animation: sgFadeUp .25s ease-out both; }
+
+@keyframes sgPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .45; }
+}
+.sg-pulse { animation: sgPulse 1.2s ease-in-out infinite; }
+
+/* Móvil: reserva espacio para el FAB del bot y respeta el safe-area de iOS/PWA */
+@media (max-width: 767px) {
+  .sg-fab-clear {
+    padding-bottom: calc(6rem + env(safe-area-inset-bottom));
+  }
+  /* Scroll lateral cómodo y con rebote en iOS */
+  .overflow-x-auto {
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+/* Inputs consistentes */
+.sg-input {
+  width: 100%;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  background: #fff;
+  outline: none;
+  transition: border-color .15s, box-shadow .15s;
+}
+.sg-input:focus {
+  border-color: var(--color-cobalt-600);
+  box-shadow: 0 0 0 3px rgba(0, 71, 171, 0.12);
+}
+.sg-input:disabled { background: #f1f5f9; color: #64748b; }
+
+.sg-label {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #334155;
+  margin-bottom: 0.25rem;
+}
+
+@media print {
+  .sg-no-print { display: none !important; }
+}
