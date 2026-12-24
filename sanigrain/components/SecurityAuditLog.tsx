@@ -20,6 +20,7 @@ const TYPE_LABEL: Record<string, string> = {
   QUOTE_VALIDATE: 'Validación técnica',
   PROGRAM_STATUS: 'Programa anual',
   CONFIG_CHANGE: 'Configuración',
+  BACKUP_DOWNLOAD: 'Respaldo de BD',
 };
 
 const SEV_CLS: Record<string, string> = {

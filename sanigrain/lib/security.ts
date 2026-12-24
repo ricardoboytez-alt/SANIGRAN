@@ -18,7 +18,8 @@ export type AuditEvent =
   | 'QUOTE_DELETE'
   | 'QUOTE_VALIDATE'
   | 'PROGRAM_STATUS'
-  | 'CONFIG_CHANGE';
+  | 'CONFIG_CHANGE'
+  | 'BACKUP_DOWNLOAD';
 
 // Severidad por defecto por evento (INFO salvo los sensibles)
 const SEVERITY: Partial<Record<AuditEvent, string>> = {
@@ -26,6 +27,7 @@ const SEVERITY: Partial<Record<AuditEvent, string>> = {
   PASSWORD_CHANGE: 'WARNING',
   QUOTE_DELETE: 'WARNING',
   CONFIG_CHANGE: 'WARNING',
+  BACKUP_DOWNLOAD: 'WARNING', // extracción de datos completa: siempre queda registrada
 };
 
 export interface AuditOptions {

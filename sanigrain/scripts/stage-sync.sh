@@ -38,3 +38,5 @@ find "$STAGE/.next/node_modules" -type f -name "*.node" | grep -q . \
 test -d "$STAGE/.next/node_modules/@prisma" || { echo "ERROR: falta @prisma externalizado en stage"; exit 1; }
 
 echo "Stage sincronizado: $(find "$STAGE" -type f | wc -l) archivos"
+echo "RECUERDA: /data en la nube es temporal. Descarga un respaldo (ADMIN → Seguridad → Respaldo de datos)"
+echo "antes de desplegar, e intégralo como db/custom.db del stage si hay datos operativos nuevos."

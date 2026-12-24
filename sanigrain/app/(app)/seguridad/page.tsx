@@ -2,6 +2,7 @@ import { SAFETY_REMINDER } from '@/lib/safety';
 import { getSession } from '@/lib/auth';
 import { PageHeader, Card, Icon, Badge } from '@/components/ui';
 import { SecurityAuditLog } from '@/components/SecurityAuditLog';
+import { DataBackup } from '@/components/DataBackup';
 
 const BLOQUEOS = [
   'No existe evaluación de riesgos',
@@ -94,7 +95,10 @@ export default async function SeguridadPage() {
       </Card>
 
       {isAdmin && (
-        <SecurityAuditLog />
+        <>
+          <DataBackup />
+          <SecurityAuditLog />
+        </>
       )}
 
       {!isAdmin && session && (
