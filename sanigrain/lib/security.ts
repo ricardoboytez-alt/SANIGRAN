@@ -17,9 +17,11 @@ export type AuditEvent =
   | 'QUOTE_STATUS'
   | 'QUOTE_DELETE'
   | 'QUOTE_VALIDATE'
+  | 'QUOTE_PDF'
   | 'PROGRAM_STATUS'
   | 'CONFIG_CHANGE'
-  | 'BACKUP_DOWNLOAD';
+  | 'BACKUP_DOWNLOAD'
+  | 'BACKUP_AUTO';
 
 // Severidad por defecto por evento (INFO salvo los sensibles)
 const SEVERITY: Partial<Record<AuditEvent, string>> = {

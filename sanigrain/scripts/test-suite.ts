@@ -12,6 +12,7 @@ import { computePricing, resolveTariff, profitability, type TariffLike } from '.
 import { computeMeasureVolume, confidenceFor, volumeRange } from '../lib/measurement';
 import { pickCycleDays, totalCyclesFor, cycleDisplay, CYCLE_WINDOW_DAYS } from '../lib/program';
 import { computeScenarios } from '../lib/scenarios';
+import { createSnapshot, listSnapshots, BACKUP_RETENTION } from '../lib/backup';
 
 const db = new PrismaClient({ adapter: new PrismaBetterSqlite3({ url: process.env.DATABASE_URL }) });
 
@@ -157,6 +158,42 @@ ok(scen[0].pricing.total <= scen[1].pricing.total && scen[1].pricing.total <= sc
 ok(scen[0].label.length > 0 && scen[2].includes.length > 0, 'metadata comercial presente');
 ok(scen.every((s) => s.perTon >= 0), 'costo por tonelada calculado');
 
+// ---------- A6. Respaldo automático (lib/backup.ts, contra BD temporal aislada) ----------
+async function backupChecks() {
+  sec('A6 · Respaldo automático (instantáneas + rotación)');
+  try {
+    const { mkdtempSync, rmSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    // @ts-expect-error better-sqlite3 no trae declaraciones de tipos
+    const { default: Database } = await import('better-sqlite3');
+
+    const work = mkdtempSync(join(tmpdir(), 'sg-test-resp-'));
+    const testDb = join(work, 'operativa.db');
+    const d = new Database(testDb);
+    d.exec('CREATE TABLE t(x INTEGER); INSERT INTO t VALUES (1),(2),(3)');
+    d.close();
+
+    const s1 = await createSnapshot({ dbPath: testDb });
+    ok(!!s1 && s1.name.startsWith('respaldo-'), 'crea instantánea con nombre fechado');
+    ok((s1?.bytes ?? 0) > 0, 'instantánea con contenido');
+    const copy = new Database(join(work, 'respaldos', s1!.name));
+    ok(copy.prepare('SELECT COUNT(*) AS n FROM t').get().n === 3, 'la copia abre como SQLite con los datos íntegros');
+    copy.close();
+
+    // Rotación: BACKUP_RETENTION + 2 instantáneas adicionales → quedan exactamente RETENTION
+    for (let i = 0; i < BACKUP_RETENTION + 2; i++) await createSnapshot({ dbPath: testDb });
+    const list = await listSnapshots({ dbPath: testDb });
+    ok(list.length === BACKUP_RETENTION, `rotación conserva ${BACKUP_RETENTION} copias (quedaron ${list.length})`);
+    ok(list.every((s) => s.bytes > 0), 'todas las copias conservadas con contenido');
+    ok(list.every((s, i) => i === 0 || list[i - 1].modifiedISO >= s.modifiedISO), 'listado ordenado de la más reciente a la más antigua');
+
+    rmSync(work, { recursive: true, force: true });
+  } catch (e) {
+    ok(false, 'respaldo automático (core)', String(e).slice(0, 160));
+  }
+}
+
 // ---------- B. Integridad de la base de datos ----------
 async function dbChecks() {
   sec('B · Integridad de la base de datos');
@@ -217,7 +254,8 @@ async function dbChecks() {
 }
 
 // ---------- Resultado ----------
-dbChecks()
+backupChecks()
+  .then(dbChecks)
   .then(() => {
     console.log(`\n==========================================`);
     console.log(`PRUEBAS: ${passed} aprobadas · ${failures.length} fallidas`);

@@ -1,14 +1,34 @@
 // Respaldo de base de datos (solo ADMIN) — continuidad operativa.
 // La BD en la nube vive en $DATA_DIR, que es temporal por instancia: sin respaldo,
 // un reciclaje perdería cotizaciones y bitácoras operativas.
-// Descarga una copia consistente (API de backup de SQLite, segura durante escritura).
-// POST (no GET) para que la cookie SameSite=lax nunca acompañe una navegación cruzada.
+//  - GET            → lista de copias en el servidor (rotación) + estado del disparador
+//  - POST           → descarga una copia consistente (API de backup de SQLite, segura durante escritura)
+//  - POST ?modo=guardar → guarda la copia en el servidor (misma rotación que los automáticos)
+// POST (no GET) para la descarga: la cookie SameSite=lax nunca acompaña una navegación cruzada.
 import { NextRequest } from 'next/server';
 import { requireRole, errorResponse, HttpError } from '@/lib/auth';
 import { audit } from '@/lib/security';
+import { createSnapshot, listSnapshots, BACKUP_RETENTION } from '@/lib/backup';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+
+export async function GET(req: NextRequest) {
+  try {
+    await requireRole('ADMIN');
+    const snapshots = await listSnapshots();
+    return Response.json(
+      {
+        cronConfigured: Boolean(process.env.CRON_SECRET),
+        retention: BACKUP_RETENTION,
+        snapshots,
+      },
+      { headers: { 'Cache-Control': 'no-store' } },
+    );
+  } catch (e) {
+    return errorResponse(e);
+  }
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -18,6 +38,18 @@ export async function POST(req: NextRequest) {
       throw new HttpError(500, 'Ruta de base de datos no disponible');
     }
     const dbPath = url.slice(5);
+
+    // Modo guardar en servidor: misma instantánea del núcleo con rotación compartida
+    if (req.nextUrl.searchParams.get('modo') === 'guardar') {
+      const r = await createSnapshot();
+      if (!r) throw new HttpError(409, 'Ya existe un respaldo en curso; intenta en unos segundos');
+      await audit('BACKUP_AUTO', {
+        req,
+        description: `Respaldo guardado en el servidor: ${r.name} (${(r.bytes / 1024).toFixed(0)} KB), rotación ${r.kept} copias`,
+        detail: `archivo:${r.name}`,
+      });
+      return Response.json({ ok: true, snapshot: { name: r.name, bytes: r.bytes }, kept: r.kept });
+    }
 
     // @ts-expect-error better-sqlite3 no trae declaraciones de tipos
     const { default: Database } = await import('better-sqlite3');

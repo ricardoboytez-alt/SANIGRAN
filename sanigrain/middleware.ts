@@ -11,6 +11,8 @@ export function middleware(req: NextRequest) {
   const isPublic = pathname === '/login' || pathname.startsWith('/api/auth/login') || pathname === '/favicon.ico'
     // Expediente digital (idea #4): enlace público por token, sin sesión
     || pathname.startsWith('/expediente/') || pathname.startsWith('/api/expediente/')
+    // Disparador externo de respaldos: se autentica con x-cron-secret en la propia ruta
+    || pathname.startsWith('/api/cron/')
     // Modo offline de campo: página de respaldo, manifest y service worker son públicos
     || pathname === '/offline' || pathname === '/manifest.webmanifest' || pathname === '/sw.js';
   const isStatic = pathname.startsWith('/_next') || pathname.startsWith('/images') || pathname.startsWith('/icons');

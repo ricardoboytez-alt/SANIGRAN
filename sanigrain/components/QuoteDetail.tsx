@@ -158,6 +158,8 @@ export function QuoteDetail({ quoteId, canWrite }: { quoteId: string; canWrite: 
         expediente: exp ? { url: exp.url, qr: exp.qr } : null,
       };
       downloadQuotePdf(pdfQuote, settings ?? { nombreComercial: 'SANIGRAIN MX' });
+      // Trazabilidad: registra la generación de la propuesta en la bitácora (fire-and-forget)
+      if (quote.id) fetch(`/api/quotes/${quote.id}/pdf-evento`, { method: 'POST' }).catch(() => {});
     } finally {
       setTimeout(() => setGenerating(false), 500);
     }

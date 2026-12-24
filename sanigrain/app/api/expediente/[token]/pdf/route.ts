@@ -3,6 +3,7 @@
 import { NextRequest } from 'next/server';
 import { db } from '@/lib/db';
 import { qrDataUrl, expedienteUrl } from '@/lib/expediente';
+import { audit } from '@/lib/security';
 import { generateQuotePdf, type PdfQuote, type PdfSettings } from '@/lib/pdf';
 import { parseScenariosSnapshot } from '@/lib/scenarios';
 
@@ -19,6 +20,13 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ toke
     include: { client: true, user: true, lines: true, lots: true, pests: true },
   });
   if (!q) return new Response('Expediente no encontrado', { status: 404 });
+
+  // Trazabilidad: cada consulta del PDF público del expediente queda en la bitácora
+  await audit('QUOTE_PDF', {
+    req,
+    description: 'PDF público del expediente digital consultado',
+    detail: `folio:${q.folio}`,
+  });
 
   const s = await db.companySettings.findUnique({ where: { id: '1' } });
   const url = expedienteUrl(origin, token);
