@@ -13,9 +13,19 @@ function bool(v: unknown): boolean | null {
   if (v === true || v === false) return v;
   return null;
 }
-function nstr(v: unknown): string | null {
+// Cadenas acotadas: el texto libre del cliente no puede convertir el PATCH
+// en un vector de hinchado de BD (lím. 2000 caracteres por campo).
+function nstr(v: unknown, max = 2000): string | null {
   if (v === null || v === undefined || v === '') return null;
-  return String(v);
+  const s = String(v).trim();
+  return s ? s.slice(0, max) : null;
+}
+// Números acotados por dominio: evita valores absurdos que corrompan el motor de precios
+const MAX_TONS = 10_000_000; // 10 Mt — muy por encima de cualquier instalación
+const MAX_MONEY = 10_000_000_000; // 10 mil millones MXN
+function cnumB(v: unknown, min: number, max: number, d = 0): number {
+  const n = num(v, d);
+  return Math.min(Math.max(n, min), max);
 }
 
 // GET /api/quotes/[id]
@@ -47,11 +57,12 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     if (!existing) throw new HttpError(404, 'Cotización no encontrada');
 
     const b = await req.json();
-    const dims = b.dimensions ?? {};
+    const dims = (b.dimensions && typeof b.dimensions === 'object' && !Array.isArray(b.dimensions)) ? b.dimensions : {};
     const includeInspection = dims.includeInspection === true;
-    const lots = Array.isArray(b.lots) ? b.lots : [];
-    const tons = num(b.tons);
-    const m3 = num(b.m3);
+    // Topes de colección: el cliente no puede enviar 100 000 lotes/plagas
+    const lots = Array.isArray(b.lots) ? b.lots.slice(0, 200) : [];
+    const tons = cnumB(b.tons, 0, MAX_TONS);
+    const m3 = cnumB(b.m3, 0, MAX_TONS);
 
     const tariffs = await db.tariff.findMany({ where: { active: true } });
     const pricingInput: PricingInput = {
@@ -61,14 +72,14 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       tons,
       m3,
       facilityType: nstr(b.facilityType),
-      facilityCount: Math.max(num(b.facilityCount, 1), 0),
+      facilityCount: Math.max(Math.round(cnumB(b.facilityCount, 1, 10_000, 1)), 0),
       lotsCount: lots.length,
       frequency: nstr(b.frequency),
       includeInspection,
-      distanceKm: num(b.distanceKm) > 0 ? num(b.distanceKm) : null,
+      distanceKm: cnumB(b.distanceKm, 0, 5000) > 0 ? cnumB(b.distanceKm, 0, 5000) : null,
       tariffs,
-      discount: num(b.discount),
-      ivaRate: num(b.ivaRate, 16),
+      discount: cnumB(b.discount, 0, MAX_MONEY),
+      ivaRate: cnumB(b.ivaRate, 0, 30, 16),
       scenario: ['A', 'B', 'C'].includes(String(b.scenarioApplied ?? '')) ? String(b.scenarioApplied) : null,
     };
     const result = computePricing(pricingInput);
@@ -93,24 +104,24 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       safeAccess: bool(b.safeAccess),
       riskAssessment: bool(b.riskAssessment),
       facilityType: nstr(b.facilityType),
-      facilityCount: Math.max(Math.round(num(b.facilityCount, 1)), 1),
-      capacityTons: num(b.capacityTons) > 0 ? num(b.capacityTons) : null,
-      occupancyTons: num(b.occupancyTons) > 0 ? num(b.occupancyTons) : null,
-      heightM: num(b.heightM) > 0 ? num(b.heightM) : null,
-      surfaceM2: num(b.surfaceM2) > 0 ? num(b.surfaceM2) : null,
-      dimensions: JSON.stringify(dims),
-      volumeM3: num(b.volumeM3) > 0 ? num(b.volumeM3) : null,
+      facilityCount: Math.max(Math.round(cnumB(b.facilityCount, 1, 10_000, 1)), 1),
+      capacityTons: cnumB(b.capacityTons, 0, MAX_TONS) > 0 ? cnumB(b.capacityTons, 0, MAX_TONS) : null,
+      occupancyTons: cnumB(b.occupancyTons, 0, MAX_TONS) > 0 ? cnumB(b.occupancyTons, 0, MAX_TONS) : null,
+      heightM: cnumB(b.heightM, 0, 500) > 0 ? cnumB(b.heightM, 0, 500) : null,
+      surfaceM2: cnumB(b.surfaceM2, 0, MAX_TONS) > 0 ? cnumB(b.surfaceM2, 0, MAX_TONS) : null,
+      dimensions: JSON.stringify(dims).slice(0, 20_000),
+      volumeM3: cnumB(b.volumeM3, 0, MAX_TONS) > 0 ? cnumB(b.volumeM3, 0, MAX_TONS) : null,
       tons,
-      kg: num(b.kg) > 0 ? num(b.kg) : tons * 1000,
+      kg: cnumB(b.kg, 0, MAX_MONEY) > 0 ? cnumB(b.kg, 0, MAX_MONEY) : tons * 1000,
       m3,
       measurementMethod: nstr(b.measurementMethod) === 'ASISTIDA' ? 'ASISTIDA' : 'MANUAL',
-      measurementConfidence: num(b.measurementConfidence) > 0 ? Math.round(num(b.measurementConfidence)) : null,
+      measurementConfidence: cnumB(b.measurementConfidence, 0, 100) > 0 ? Math.round(cnumB(b.measurementConfidence, 0, 100)) : null,
       scenarioApplied: ['A', 'B', 'C'].includes(String(b.scenarioApplied ?? '')) ? String(b.scenarioApplied) : null,
       scenarios: typeof b.scenarios === 'string' && b.scenarios.startsWith('{') ? b.scenarios.slice(0, 20_000) : null,
-      distanceKm: num(b.distanceKm) > 0 ? num(b.distanceKm) : null,
-      discount: result.discount,
-      discountReason: nstr(b.discountReason),
-      ivaRate: num(b.ivaRate, 16),
+      distanceKm: cnumB(b.distanceKm, 0, 5000) > 0 ? cnumB(b.distanceKm, 0, 5000) : null,
+      discount: Math.min(Math.max(result.discount, 0), MAX_MONEY),
+      discountReason: nstr(b.discountReason, 500),
+      ivaRate: cnumB(b.ivaRate, 0, 30, 16),
       subtotal: result.subtotal,
       ivaAmount: result.ivaAmount,
       total: result.total,
@@ -146,16 +157,16 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
           data: lots.map((l: Record<string, unknown>) => ({
             quoteId: id,
             productId: nstr(l.productId),
-            productName: String(l.productName || 'Producto'),
-            variety: nstr(l.variety),
-            category: nstr(l.category) ?? 'GRANO',
-            presentation: nstr(l.presentation),
-            lotCode: nstr(l.lotCode),
-            storedAt: nstr(l.storedAt),
-            tons: num(l.tons),
-            kg: num(l.kg) || num(l.tons) * 1000,
-            m3: num(l.m3),
-            condition: nstr(l.condition),
+            productName: nstr(l.productName, 200) || 'Producto',
+            variety: nstr(l.variety, 200),
+            category: nstr(l.category, 50) ?? 'GRANO',
+            presentation: nstr(l.presentation, 100),
+            lotCode: nstr(l.lotCode, 100),
+            storedAt: nstr(l.storedAt, 40),
+            tons: cnumB(l.tons, 0, MAX_TONS),
+            kg: cnumB(l.kg, 0, MAX_MONEY) || cnumB(l.tons, 0, MAX_TONS) * 1000,
+            m3: cnumB(l.m3, 0, MAX_TONS),
+            condition: nstr(l.condition, 200),
           })),
         });
       }
@@ -166,14 +177,14 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
           data: pests.map((p: Record<string, unknown>) => ({
             quoteId: id,
             pestId: nstr(p.pestId),
-            commonName: String(p.commonName || 'Sin identificación'),
-            scientificName: nstr(p.scientificName),
-            idLevel: nstr(p.idLevel) ?? 'PROBABLE',
-            evidence: nstr(p.evidence),
-            distribution: nstr(p.distribution),
-            affectedLot: nstr(p.affectedLot),
-            detectionDate: nstr(p.detectionDate),
-            notes: nstr(p.notes),
+            commonName: nstr(p.commonName, 200) || 'Sin identificación',
+            scientificName: nstr(p.scientificName, 200),
+            idLevel: ['CONFIRMADA', 'PROBABLE', 'REPORTADA'].includes(String(p.idLevel)) ? String(p.idLevel) : 'PROBABLE',
+            evidence: nstr(p.evidence, 1000),
+            distribution: nstr(p.distribution, 500),
+            affectedLot: nstr(p.affectedLot, 100),
+            detectionDate: nstr(p.detectionDate, 40),
+            notes: nstr(p.notes, 1000),
           })),
         });
       }

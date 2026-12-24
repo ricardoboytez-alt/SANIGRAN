@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { requireSession, requireRole, errorResponse } from '@/lib/auth';
+import { requireSession, requireRole, errorResponse, HttpError } from '@/lib/auth';
 import { ensureExpediente } from '@/lib/expediente';
+import { audit } from '@/lib/security';
+import { cstr, cnum, oneOf } from '@/lib/validate';
+import { PRODUCT_CATEGORIES, QUOTE_UNITS } from '@/lib/constants';
 
 // GET /api/quotes?status=&q=&mine=1 — historial
 export async function GET(req: NextRequest) {
@@ -50,23 +53,36 @@ export async function POST(req: NextRequest) {
     const count = await db.quote.count();
     const folio = `SG-${year}-${String(count + 1).padStart(4, '0')}`;
 
+    // Validación de entrada (defensa en profundidad): cliente requerido y existente
+    const clientId = cstr(body.clientId, 64);
+    if (!clientId) throw new HttpError(400, 'Cliente requerido');
+    const client = await db.client.findUnique({ where: { id: clientId }, select: { id: true } });
+    if (!client) throw new HttpError(400, 'Cliente no encontrado');
+
     const quote = await db.quote.create({
       data: {
         folio,
         status: 'BORRADOR',
-        clientId: body.clientId || undefined,
+        clientId,
         userId: s.uid,
-        productCategory: body.productCategory || 'GRANO',
-        quoteUnit: body.quoteUnit || 'TONELADA',
-        serviceType: body.serviceType || null,
-        frequency: body.frequency || 'Servicio único',
-        ivaRate: body.ivaRate ?? 16,
-        distanceKm: body.distanceKm ?? null,
+        productCategory: oneOf(body.productCategory, PRODUCT_CATEGORIES) ?? 'GRANO',
+        quoteUnit: oneOf(body.quoteUnit, QUOTE_UNITS) ?? 'TONELADA',
+        serviceType: cstr(body.serviceType, 200),
+        frequency: cstr(body.frequency, 120) ?? 'Servicio único',
+        ivaRate: cnum(body.ivaRate, 0, 30, 16),
+        distanceKm: cnum(body.distanceKm, 0, 5000, 0) || null,
         validUntil: new Date(Date.now() + 15 * 86400000),
       },
     });
     // Expediente digital (idea #4): token público + evento de creación
     await ensureExpediente(quote.id);
+    // Bitácora: la creación entra al pipeline y queda atribuida
+    await audit('QUOTE_CREATE', {
+      req,
+      description: `Borrador ${folio} creado`,
+      detail: `folio:${folio}`,
+      actor: { uid: s.uid, name: s.name, role: s.role },
+    });
     return NextResponse.json({ quote });
   } catch (e) {
     return errorResponse(e);
