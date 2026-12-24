@@ -3,6 +3,13 @@ import { db } from '@/lib/db';
 import { requireSession, errorResponse } from '@/lib/auth';
 import { profitability } from '@/lib/pricing';
 import { cycleDisplay } from '@/lib/program';
+import { STATUS_META } from '@/lib/constants';
+
+// Etapas del pipeline comercial en orden de proceso de venta
+const PIPELINE_ORDER = [
+  'BORRADOR', 'ESTIMACION_PRELIMINAR', 'PENDIENTE_INSPECCION', 'PENDIENTE_VALIDACION',
+  'ENVIADA', 'EN_SEGUIMIENTO', 'ACEPTADA', 'RECHAZADA', 'VENCIDA',
+] as const;
 
 // Agregados del dashboard — información real del sistema
 export async function GET() {
@@ -10,14 +17,21 @@ export async function GET() {
     await requireSession();
     const quotes = await db.quote.findMany({
       select: {
-        id: true, status: true, productCategory: true, facilityType: true, tons: true, m3: true,
+        id: true, folio: true, status: true, productCategory: true, facilityType: true, tons: true, m3: true,
         total: true, costOperative: true, costStaff: true, costMaterials: true, costLogistics: true,
-        createdAt: true, userId: true, clientId: true, serviceType: true,
-        user: { select: { name: true } },
+        createdAt: true, updatedAt: true, validUntil: true, userId: true, clientId: true, serviceType: true,
+        user: { select: { id: true, name: true } },
         pests: { select: { commonName: true } },
         lots: { select: { productName: true }, take: 1 },
-        client: { select: { name: true, createdAt: true } },
+        client: { select: { id: true, name: true, createdAt: true } },
+        followUps: { select: { date: true }, orderBy: { date: 'desc' }, take: 1 },
       },
+    });
+    const preNuevas = await db.preRequest.findMany({
+      where: { status: 'NUEVA' },
+      select: { id: true, code: true, pestLabel: true, urgency: true, createdAt: true },
+      orderBy: { createdAt: 'asc' },
+      take: 20,
     });
 
     const n = (arr: unknown[]) => arr.length;
@@ -107,6 +121,86 @@ export async function GET() {
       return { month: new Intl.DateTimeFormat('es-MX', { month: 'short' }).format(d), proyectado: Math.round(value) };
     });
 
+    // —— Dashboard avanzado (FASE 5): embudo por etapa con importes ——
+    const pipeline = PIPELINE_ORDER.map((st) => {
+      const list = quotes.filter((q) => q.status === st);
+      return {
+        stage: st,
+        label: STATUS_META[st]?.label ?? st,
+        count: list.length,
+        importe: Math.round(importe(list)),
+      };
+    });
+
+    // —— Rendimiento por vendedor ——
+    const vMap = new Map<string, { name: string; elaboradas: number; aceptadas: number; cotizado: number; vendido: number; tons: number }>();
+    for (const q of quotes) {
+      const v = vMap.get(q.userId) ?? { name: q.user.name, elaboradas: 0, aceptadas: 0, cotizado: 0, vendido: 0, tons: 0 };
+      v.elaboradas += 1;
+      v.cotizado += q.total;
+      v.tons += q.tons;
+      if (q.status === 'ACEPTADA') { v.aceptadas += 1; v.vendido += q.total; }
+      vMap.set(q.userId, v);
+    }
+    const vendedores = Array.from(vMap.values())
+      .map((v) => ({
+        ...v,
+        cotizado: Math.round(v.cotizado), vendido: Math.round(v.vendido), tons: Math.round(v.tons),
+        conversion: v.elaboradas ? Math.round((v.aceptadas / v.elaboradas) * 1000) / 10 : 0,
+      }))
+      .sort((a, b) => b.vendido - a.vendido || b.cotizado - a.cotizado);
+
+    // —— Top clientes por importe vendido ——
+    const cMap = new Map<string, { name: string; cotizaciones: number; vendido: number; ultima: Date }>();
+    for (const q of quotes) {
+      const c = cMap.get(q.clientId) ?? { name: q.client.name, cotizaciones: 0, vendido: 0, ultima: q.createdAt };
+      c.cotizaciones += 1;
+      if (q.status === 'ACEPTADA') c.vendido += q.total;
+      if (q.createdAt > c.ultima) c.ultima = q.createdAt;
+      cMap.set(q.clientId, c);
+    }
+    const clientesTop = Array.from(cMap.values())
+      .map((c) => ({ name: c.name, cotizaciones: c.cotizaciones, vendido: Math.round(c.vendido), ultima: c.ultima.toISOString() }))
+      .sort((a, b) => b.vendido - a.vendido || b.cotizaciones - a.cotizaciones)
+      .slice(0, 8);
+
+    // —— Alertas operativas: seguimiento atrasado, propuestas por vencer, validaciones y pre-solicitudes ——
+    const ops: { tipo: string; folio: string; titulo: string; detalle: string; dias: number; href: string; severidad: 'alta' | 'media' }[] = [];
+    const DAY = 86400000;
+    for (const q of quotes) {
+      if (['ENVIADA', 'EN_SEGUIMIENTO'].includes(q.status)) {
+        const diasSinActividad = Math.floor((now.getTime() - (q.followUps[0]?.date ?? q.updatedAt).getTime()) / DAY);
+        if (diasSinActividad >= 7) {
+          ops.push({ tipo: 'SEGUIMIENTO', folio: q.folio, titulo: q.client.name, detalle: diasSinActividad >= 14 ? 'sin actividad más de 2 semanas' : 'sin actividad reciente', dias: diasSinActividad, href: `/historial?q=${q.folio}`, severidad: diasSinActividad >= 14 ? 'alta' : 'media' });
+        }
+        if (q.validUntil) {
+          const diasVigencia = Math.floor((q.validUntil.getTime() - now.getTime()) / DAY);
+          if (diasVigencia <= 5) {
+            ops.push({ tipo: 'VIGENCIA', folio: q.folio, titulo: q.client.name, detalle: diasVigencia < 0 ? 'propuesta vencida' : 'propuesta por vencer', dias: diasVigencia, href: `/historial?q=${q.folio}`, severidad: diasVigencia < 0 ? 'alta' : 'media' });
+          }
+        }
+      }
+      if (q.status === 'PENDIENTE_VALIDACION') {
+        const diasEspera = Math.floor((now.getTime() - q.createdAt.getTime()) / DAY);
+        if (diasEspera >= 2) {
+          ops.push({ tipo: 'VALIDACION', folio: q.folio, titulo: q.client.name, detalle: 'esperando validación técnica', dias: diasEspera, href: `/evaluaciones`, severidad: diasEspera >= 5 ? 'alta' : 'media' });
+        }
+      }
+    }
+    for (const p of preNuevas) {
+      const dias = Math.floor((now.getTime() - p.createdAt.getTime()) / DAY);
+      ops.push({ tipo: 'PRE', folio: p.code, titulo: p.pestLabel, detalle: `pre-solicitud sin contactar · urgencia ${p.urgency}`, dias, href: `/presolicitudes`, severidad: p.urgency === 'ALTA' ? 'alta' : 'media' });
+    }
+    const sevRank = { alta: 0, media: 1 } as const;
+    ops.sort((a, b) => sevRank[a.severidad] - sevRank[b.severidad] || b.dias - a.dias);
+
+    // —— Edad promedio del pipeline abierto por estado ——
+    const edadPipeline = PIPELINE_ORDER.filter((st) => !['ACEPTADA', 'RECHAZADA', 'VENCIDA'].includes(st)).map((st) => {
+      const list = quotes.filter((q) => q.status === st);
+      const dias = list.length ? list.reduce((s, q) => s + (now.getTime() - q.createdAt.getTime()) / DAY, 0) / list.length : 0;
+      return { stage: st, label: STATUS_META[st]?.label ?? st, count: list.length, diasPromedio: Math.round(dias) };
+    });
+
     return NextResponse.json({
       kpis: {
         elaboradas: n(quotes),
@@ -137,6 +231,11 @@ export async function GET() {
       porVendedor: groupCount(quotes, (q) => q.user.name),
       plagasTop: groupCount(quotes.flatMap((q) => q.pests.map((p) => p.commonName)), (name) => name).slice(0, 7),
       servicios: groupCount(quotes, (q) => q.serviceType ?? 'Sin especificar'),
+      pipeline,
+      vendedores,
+      clientesTop,
+      operativas: ops.slice(0, 8),
+      edadPipeline,
     });
   } catch (e) {
     return errorResponse(e);

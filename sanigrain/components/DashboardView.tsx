@@ -30,6 +30,11 @@ interface DashData {
   porVendedor: { name: string; value: number }[];
   plagasTop: { name: string; value: number }[];
   servicios: { name: string; value: number }[];
+  pipeline?: { stage: string; label: string; count: number; importe: number }[];
+  vendedores?: { name: string; elaboradas: number; aceptadas: number; cotizado: number; vendido: number; tons: number; conversion: number }[];
+  clientesTop?: { name: string; cotizaciones: number; vendido: number; ultima: string }[];
+  operativas?: { tipo: string; folio: string; titulo: string; detalle: string; dias: number; href: string; severidad: 'alta' | 'media' }[];
+  edadPipeline?: { stage: string; label: string; count: number; diasPromedio: number }[];
 }
 
 const tooltipStyle = { borderRadius: 10, border: '1px solid #dbe7fb', fontSize: 12 };
@@ -242,6 +247,127 @@ export function DashboardView() {
           </div>
         </ChartCard>
       </div>
+
+      {/* FASE 5 — embudo comercial por etapa y edad del pipeline */}
+      {(data.pipeline?.length ?? 0) > 0 && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <ChartCard title="Embudo comercial por etapa (importe cotizado)" icon="chart">
+            <ResponsiveContainer width="100%" height={260}>
+              <BarChart data={data.pipeline} layout="vertical" margin={{ left: 8, right: 16 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                <XAxis type="number" tick={{ fontSize: 12 }} allowDecimals={false} tickFormatter={(v) => `${Math.round(Number(v) / 1000)}k`} />
+                <YAxis type="category" dataKey="stage" width={110} tick={{ fontSize: 10 }} interval={0}
+                  tickFormatter={(v) => (STATUS_META[String(v)]?.label ?? String(v)).split(' ').slice(0, 2).join(' ')} />
+                <Tooltip contentStyle={tooltipStyle} formatter={(v, _n, p) => [`${NUM(Number(v))} · ${MONEY_C((p?.payload as { importe: number }).importe)}`, STATUS_META[String((p?.payload as { stage: string }).stage)]?.label ?? '']} />
+                <Bar dataKey="count" name="Cotizaciones" radius={[0, 6, 6, 0]}>
+                  {data.pipeline!.map((s, i) => <Cell key={i} fill={s.stage === 'ACEPTADA' ? ACID : COBALT_LT} />)}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+            <p className="text-[11px] text-slate-400 mt-1">Barras: número de cotizaciones por etapa · tooltip: folios e importe acumulado en MXN</p>
+          </ChartCard>
+
+          <ChartCard title="Edad promedio del pipeline abierto por etapa" icon="history">
+            <ResponsiveContainer width="100%" height={260}>
+              <BarChart data={data.edadPipeline} layout="vertical" margin={{ left: 8, right: 16 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                <XAxis type="number" tick={{ fontSize: 12 }} allowDecimals={false} />
+                <YAxis type="category" dataKey="stage" width={110} tick={{ fontSize: 10 }} interval={0}
+                  tickFormatter={(v) => (STATUS_META[String(v)]?.label ?? String(v)).split(' ').slice(0, 2).join(' ')} />
+                <Tooltip contentStyle={tooltipStyle} formatter={(v) => [`${NUM(Number(v))} días promedio`, 'Antigüedad']} />
+                <Bar dataKey="diasPromedio" name="Días promedio" fill={COBALT} radius={[0, 6, 6, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+            <p className="text-[11px] text-slate-400 mt-1">Detecta etapas donde las oportunidades se estancan y requieren gestión activa</p>
+          </ChartCard>
+        </div>
+      )}
+
+      {/* FASE 5 — rendimiento por vendedor y top de clientes */}
+      {(data.vendedores?.length ?? 0) > 0 && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <ChartCard title="Rendimiento por vendedor" icon="users">
+            <div className="overflow-x-auto sg-scroll-x">
+              <table className="w-full text-[12px]">
+                <thead>
+                  <tr className="text-left text-slate-500 border-b border-slate-200">
+                    <th className="py-2 pr-2 font-semibold">Vendedor</th>
+                    <th className="py-2 px-2 font-semibold text-right">Cotiz.</th>
+                    <th className="py-2 px-2 font-semibold text-right">Acep.</th>
+                    <th className="py-2 px-2 font-semibold text-right">Conv.</th>
+                    <th className="py-2 px-2 font-semibold text-right">Vendido</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.vendedores!.map((v, i) => (
+                    <tr key={i} className={`border-b border-slate-100 ${i === 0 && v.vendido > 0 ? 'bg-acid-300/25' : ''}`}>
+                      <td className="py-2 pr-2 font-medium text-cobalt-900">{v.name}{i === 0 && v.vendido > 0 ? ' ★' : ''}</td>
+                      <td className="py-2 px-2 text-right">{NUM(v.elaboradas)}</td>
+                      <td className="py-2 px-2 text-right">{NUM(v.aceptadas)}</td>
+                      <td className="py-2 px-2 text-right">{NUM(v.conversion, 1)}%</td>
+                      <td className="py-2 px-2 text-right font-semibold">{MONEY_C(v.vendido)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="text-[11px] text-slate-400 mt-2">Ordenado por importe vendido · ★ mejor desempeño · conversion sobre cotizaciones elaboradas</p>
+          </ChartCard>
+
+          {(data.clientesTop?.length ?? 0) > 0 && (
+            <ChartCard title="Top clientes por importe vendido" icon="building">
+              <div className="overflow-x-auto sg-scroll-x">
+                <table className="w-full text-[12px]">
+                  <thead>
+                    <tr className="text-left text-slate-500 border-b border-slate-200">
+                      <th className="py-2 pr-2 font-semibold">Cliente</th>
+                      <th className="py-2 px-2 font-semibold text-right">Cotiz.</th>
+                      <th className="py-2 px-2 font-semibold text-right">Vendido</th>
+                      <th className="py-2 px-2 font-semibold text-right">Última</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.clientesTop!.map((c, i) => (
+                      <tr key={i} className="border-b border-slate-100">
+                        <td className="py-2 pr-2 font-medium text-cobalt-900 max-w-[180px] truncate">{c.name}</td>
+                        <td className="py-2 px-2 text-right">{NUM(c.cotizaciones)}</td>
+                        <td className="py-2 px-2 text-right font-semibold">{c.vendido > 0 ? MONEY_C(c.vendido) : '—'}</td>
+                        <td className="py-2 px-2 text-right text-slate-500">{fmtDate(c.ultima)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="text-[11px] text-slate-400 mt-2">Base para prioridad de visita y ofertas de programa anual de conservación</p>
+            </ChartCard>
+          )}
+        </div>
+      )}
+
+      {/* FASE 5 — alertas operativas de seguimiento, vigencia, validación y pre-solicitudes */}
+      {(data.operativas?.length ?? 0) > 0 && (
+        <Card className="p-4 border-cobalt-200 bg-cobalt-50/40">
+          <div className="flex items-center gap-2 mb-3">
+            <Icon name="warn" className="w-4 h-4 text-cobalt-600" />
+            <h3 className="text-sm font-bold text-cobalt-900">Alertas operativas — acción comercial requerida</h3>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+            {data.operativas!.map((o, i) => (
+              <Link key={i} href={o.href} className="flex items-center justify-between gap-3 min-w-0 rounded-lg border border-cobalt-100 bg-white px-3 py-2 text-sm hover:border-cobalt-400">
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold text-cobalt-900 truncate">
+                    <span className="text-[10px] font-bold tracking-wide text-slate-500 mr-1.5">{o.tipo}</span>{o.folio} — {o.titulo}
+                  </p>
+                  <p className="text-[12px] text-slate-500 capitalize">{o.detalle}</p>
+                </div>
+                <Badge className={o.severidad === 'alta' ? 'bg-red-100 text-red-700' : 'bg-cobalt-100 text-cobalt-800'}>
+                  {o.dias < 0 ? `${Math.abs(o.dias)} d vencido` : `${o.dias} d`}
+                </Badge>
+              </Link>
+            ))}
+          </div>
+        </Card>
+      )}
 
       <p className="text-[11px] text-slate-400">
         Margen promedio ponderado (módulo de rentabilidad, visible para roles autorizados): {NUM(k.margenPromedio, 1)}%

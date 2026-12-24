@@ -183,6 +183,11 @@ model Quote {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
+  @@index([status])
+  @@index([userId])
+  @@index([clientId])
+  @@index([createdAt])
+
   lots        QuoteLot[]
   pests       QuotePest[]
   assessment  TechnicalAssessment?
@@ -235,6 +240,8 @@ model AnnualProgram {
   cyclesList ProgramCycle[]
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
+
+  @@index([status])
 }
 
 // Ciclo de re-aplicación dentro del programa anual. El estado PENDIENTE/COTIZADO/APLICADO
@@ -252,6 +259,9 @@ model ProgramCycle {
   notes      String?
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
+
+  @@index([programId])
+  @@index([dueDate])
 }
 
 // Bitácora del expediente digital — timeline visible para el cliente vía enlace/QR.
@@ -265,6 +275,9 @@ model ExpedienteEvent {
   detail    String?
   by        String?
   createdAt DateTime @default(now())
+
+  @@index([quoteId])
+  @@index([createdAt])
 }
 
 // Pre-solicitud de servicio generada por el triage visual del bot (idea #2)
@@ -304,6 +317,9 @@ model PreRequest {
   quote       Quote?   @relation("PreRequestQuote", fields: [quoteId], references: [id])
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+
+  @@index([status])
+  @@index([createdAt])
 }
 
 model QuoteLine {
@@ -317,6 +333,8 @@ model QuoteLine {
   unitPrice Float  @default(0)
   amount    Float  @default(0)
   order     Int    @default(0)
+
+  @@index([quoteId])
 }
 
 model QuoteLot {
@@ -334,6 +352,8 @@ model QuoteLot {
   kg          Float  @default(0)
   m3          Float  @default(0)
   condition   String?
+
+  @@index([quoteId])
 }
 
 model QuotePest {
@@ -349,6 +369,8 @@ model QuotePest {
   affectedLot    String?
   detectionDate  String?
   notes          String?
+
+  @@index([quoteId])
 }
 
 // GRAIN TECHNICAL ASSESSMENT
@@ -377,6 +399,8 @@ model QuoteValidation {
   user      User     @relation("Validator", fields: [userId], references: [id])
   notes     String?
   createdAt DateTime @default(now())
+
+  @@index([quoteId])
 }
 
 model FollowUp {
@@ -391,6 +415,9 @@ model FollowUp {
   closeProbability Int?
   potentialAmount  Float?
   negotiationState String?
+
+  @@index([quoteId])
+  @@index([date])
 }
 
 // MEXICO GRAIN REGULATORY CENTER
@@ -438,6 +465,8 @@ model ChatMessage {
   role      String // USER | BOT
   content   String
   createdAt DateTime @default(now())
+
+  @@index([quoteId])
 }
 
 model DebugLog {
@@ -449,4 +478,7 @@ model DebugLog {
   result      String?
   context     String?
   createdAt   DateTime @default(now())
+
+  @@index([module, type, createdAt])
+  @@index([module, createdAt])
 }

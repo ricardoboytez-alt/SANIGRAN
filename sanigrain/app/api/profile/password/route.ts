@@ -1,14 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { requireSession, verifyPassword, hashPassword, errorResponse } from '@/lib/auth';
+import { passwordPolicyOk } from '@/lib/password';
 import { audit } from '@/lib/security';
 import { rateLimit } from '@/lib/ratelimit';
-
-// Política de contraseñas SANIGRAIN MX: mínimo 10 caracteres con mayúscula,
-// minúscula y dígito. Verificable sin dependencias externas.
-export function passwordPolicyOk(pw: string): boolean {
-  return pw.length >= 10 && /[A-Z]/.test(pw) && /[a-z]/.test(pw) && /[0-9]/.test(pw);
-}
 
 // POST /api/profile/password — cada usuario cambia su propia contraseña.
 // Exige la contraseña vigente (previene secuestro de sesión activa) y aplica política.

@@ -1,24 +1,13 @@
 import 'server-only';
-import { createHmac, scryptSync, timingSafeEqual, randomBytes } from 'node:crypto';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import { cookies } from 'next/headers';
+import { hashPassword, verifyPassword } from '@/lib/password';
+
+// Primitivas de contraseña viven en lib/password.ts (puras, testeables)
+export { hashPassword, verifyPassword };
 
 const SECRET = process.env.SESSION_SECRET || 'sanigrain-dev-secret';
 export const SESSION_COOKIE = 'sg_session';
-
-// ---------- Contraseñas ----------
-export function hashPassword(plain: string): string {
-  const salt = randomBytes(16).toString('hex');
-  const hash = scryptSync(plain, salt, 64).toString('hex');
-  return `${salt}:${hash}`;
-}
-
-export function verifyPassword(plain: string, stored: string): boolean {
-  const [salt, hash] = stored.split(':');
-  if (!salt || !hash) return false;
-  const test = scryptSync(plain, salt, 64);
-  const ref = Buffer.from(hash, 'hex');
-  return test.length === ref.length && timingSafeEqual(test, ref);
-}
 
 // ---------- Sesión firmada (HMAC-SHA256) ----------
 export interface SessionData {
