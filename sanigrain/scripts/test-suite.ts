@@ -13,6 +13,7 @@ import { computeMeasureVolume, confidenceFor, volumeRange } from '../lib/measure
 import { pickCycleDays, totalCyclesFor, cycleDisplay, CYCLE_WINDOW_DAYS } from '../lib/program';
 import { computeScenarios } from '../lib/scenarios';
 import { createSnapshot, listSnapshots, BACKUP_RETENTION } from '../lib/backup';
+import { detectCycleNotifications, type CycleSignal } from '../lib/notify';
 
 const db = new PrismaClient({ adapter: new PrismaBetterSqlite3({ url: process.env.DATABASE_URL }) });
 
@@ -158,9 +159,30 @@ ok(scen[0].pricing.total <= scen[1].pricing.total && scen[1].pricing.total <= sc
 ok(scen[0].label.length > 0 && scen[2].includes.length > 0, 'metadata comercial presente');
 ok(scen.every((s) => s.perTon >= 0), 'costo por tonelada calculado');
 
-// ---------- A6. Respaldo automático (lib/backup.ts, contra BD temporal aislada) ----------
+// ---------- A6. Notificaciones de ciclos (lib/notify.ts, núcleo puro) ----------
+sec('A6 · Notificaciones de ciclos vencidos y por vencer');
+const señal = (over: Partial<CycleSignal> = {}): CycleSignal => ({
+  cycleId: 'c1', seq: 1, dueDate: new Date(Date.now() + 86400000), status: 'PENDIENTE',
+  programId: 'p1', programCode: 'PA-2026-0001', programStatus: 'ACTIVO', userId: 'u1', clientName: 'Cliente Demo',
+  ...over,
+});
+let notifs = detectCycleNotifications([señal()]);
+ok(notifs.length === 1 && notifs[0].type === 'CICLO_POR_VENCER' && notifs[0].severity === 'INFO', 'ciclo en ventana (1 día) → notificación INFO por vencer');
+ok(notifs[0].dedupKey === 'CICLO_POR_VENCER:c1', 'dedupKey por tipo y ciclo (idempotente)');
+notifs = detectCycleNotifications([señal({ dueDate: new Date(Date.now() - 3 * 86400000) })]);
+ok(notifs.length === 1 && notifs[0].type === 'CICLO_VENCIDO' && notifs[0].severity === 'WARNING', 'ciclo vencido hace 3 días → notificación WARNING');
+ok(/3 días/.test(notifs[0].body), 'cuerpo menciona los días de vencimiento');
+ok(detectCycleNotifications([señal({ dueDate: new Date(Date.now() - 30 * 86400000), status: 'APLICADO' })]).length === 0, 'ciclo aplicado nunca notifica');
+ok(detectCycleNotifications([señal({ dueDate: new Date(Date.now() - 5 * 86400000), programStatus: 'PAUSADO' })]).length === 0, 'programa pausado no notifica');
+ok(detectCycleNotifications([señal({ dueDate: new Date(Date.now() - 5 * 86400000), programStatus: 'FINALIZADO' })]).length === 0, 'programa finalizado no notifica');
+ok(detectCycleNotifications([señal({ dueDate: new Date(Date.now() - 5 * 86400000), status: 'COTIZADO' })]).length === 1, 'ciclo cotizado pero no aplicado sí notifica vencido');
+ok(detectCycleNotifications([señal({ dueDate: new Date(Date.now() + 30 * 86400000) })]).length === 0, 'ciclo lejano (30 días) no notifica');
+ok(detectCycleNotifications([señal({ dueDate: new Date(Date.now() + CYCLE_WINDOW_DAYS * 86400000) })]).length === 1, 'borde exacto de ventana (14 días) notifica');
+ok(detectCycleNotifications([señal(), señal({ cycleId: 'c2', dueDate: new Date(Date.now() - 86400000) })]).every((d) => d.title.length > 0 && d.body.length > 0 && d.programId === 'p1' && d.userId === 'u1'), 'borradores con título, cuerpo y referencias completas');
+
+// ---------- A7. Respaldo automático (lib/backup.ts, contra BD temporal aislada) ----------
 async function backupChecks() {
-  sec('A6 · Respaldo automático (instantáneas + rotación)');
+  sec('A7 · Respaldo automático (instantáneas + rotación)');
   try {
     const { mkdtempSync, rmSync } = await import('node:fs');
     const { tmpdir } = await import('node:os');

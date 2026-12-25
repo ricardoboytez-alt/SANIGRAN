@@ -7,6 +7,7 @@ import { Icon } from '@/components/ui';
 import { ROLE_LABELS } from '@/lib/constants';
 import { OfflineBar } from '@/components/OfflineBar';
 import { InstallButton } from '@/components/InstallButton';
+import { NotificationBell } from '@/components/NotificationBell';
 
 const NAV = [
   { href: '/', label: 'Dashboard', icon: 'dashboard', roles: ['ADMIN', 'VENDEDOR', 'SUPERVISOR', 'OPERACIONES'] },
@@ -46,6 +47,7 @@ export function Shell({ user, children }: { user: { name: string; role: string }
           <p className="font-bold leading-tight">SANIGRAIN MX</p>
           <p className="text-[10px] text-cobalt-300">Fumigación · Granos · Madera</p>
         </div>
+        <div className="ml-auto"><NotificationBell /></div>
       </div>
       <nav className="flex-1 py-3 px-3 space-y-1 overflow-y-auto">
         {items.map((n) => (
@@ -103,6 +105,7 @@ export function Shell({ user, children }: { user: { name: string; role: string }
             <Icon name="menu" className="w-6 h-6" />
           </button>
           <div className="flex items-center gap-2">
+            <NotificationBell />
             <div className="w-7 h-7 rounded-lg bg-acid-400 flex items-center justify-center">
               <Icon name="grain" className="w-4 h-4 text-cobalt-950" />
             </div>

@@ -29,6 +29,7 @@ model User {
   assessments  TechnicalAssessment[] @relation("Assessor")
   handledPreRequests PreRequest[] @relation("PreRequestHandler")
   programs     AnnualProgram[] @relation("SellerPrograms")
+  notifications Notification[]  @relation("UserNotifications")
 }
 
 model Client {
@@ -481,4 +482,25 @@ model DebugLog {
 
   @@index([module, type, createdAt])
   @@index([module, createdAt])
+}
+
+// Notificaciones operativas por usuario (fase notificaciones). Se generan por el
+// barrido de ciclos de programas anuales: vencidos y por vencer. Idempotente por
+// dedupKey: el mismo hecho no se duplica aunque el barrido corra muchas veces.
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation("UserNotifications", fields: [userId], references: [id], onDelete: Cascade)
+  type      String    // CICLO_VENCIDO | CICLO_POR_VENCER
+  severity  String    @default("INFO") // WARNING (vencido) | INFO (por vencer)
+  title     String
+  body      String
+  programId String
+  cycleId   String
+  dedupKey  String    @unique // tipo:cicloId — una notificación por hecho
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, readAt])
+  @@index([createdAt])
 }

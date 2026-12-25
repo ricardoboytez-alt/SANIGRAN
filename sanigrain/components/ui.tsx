@@ -36,6 +36,7 @@ const PATHS: Record<string, React.ReactNode> = {
   close: <path d="M6 6l12 12M18 6L6 18" strokeWidth="2" fill="none" strokeLinecap="round" />,
   menu: <path d="M4 7h16M4 12h16M4 17h16" strokeWidth="2" fill="none" strokeLinecap="round" />,
   download: <path d="M12 3v11m0 0l-4.5-4.5M12 14l4.5-4.5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" strokeWidth="1.8" fill="none" strokeLinecap="round" strokeLinejoin="round" />,
+  bell: <path d="M6 9a6 6 0 1 1 12 0c0 5.2 1.8 6.6 2.2 7H3.8C4.2 15.6 6 14.2 6 9zm4.5 11a2.6 2.6 0 0 0 3 0" strokeWidth="1.7" fill="none" strokeLinecap="round" strokeLinejoin="round" />,
 };
 
 export function Icon({ name, className = 'w-5 h-5' }: { name: keyof typeof PATHS | string; className?: string }) {
