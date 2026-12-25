@@ -13,3 +13,6 @@
 /package-lock.json
 /bun.lock
 *.log
+
+# Volcados de respaldo y datos operativos — nunca en el repo
+/backup-cloud/
